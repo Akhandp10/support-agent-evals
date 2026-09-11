@@ -84,3 +84,39 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
 - **What it cost:** corpus.csv is 1.9 MB (8,000 rows, capped from a larger pre-cap corpus by
   `CORPUS_MAX_PAIRS=8000` to stay well under the 10 MB budget); holdout.csv is 5.9 MB (23,429
   rows), comfortably under 10 MB, so no additional holdout capping was needed.
+
+## 4. Taxonomy size and auto-handle flags
+- **What:** Nine intents plus `other` (`src/support_agent/intents.py`), with
+  `auto_handle_allowed=False` on exactly `account_access`, `billing_and_refund`,
+  `subscription_plan` and `other`, and `True` on `playback_issue`, `app_bug`,
+  `library_playlist_issue`, `content_availability`, `feature_request`, `how_to_question`.
+  Full derivation in `docs/intent_taxonomy.md`.
+- **Why (size):** `scripts/explore_intents.py 12` (TF-IDF 1–2 grams + KMeans, `SEED=42`) over
+  the 5,001 first-turn corpus messages, plus 200 messages read by hand under two different
+  sample seeds. The clusters do not map one-to-one onto intents: KMeans cuts on vocabulary
+  ("song", "album", "playlist" spread across five clusters), while the taxonomy has to cut on
+  *what is broken and who can fix it*. So the song/album/playlist clusters were split three
+  ways (`content_availability` / `library_playlist_issue` / `playback_issue`) and the
+  account blob three ways (`account_access` / `billing_and_refund` / `subscription_plan`),
+  each split justified by the brand replying differently. Nine is the point where every
+  intent still clears 3% of first-turn traffic and still has a resolution pattern no other
+  intent shares; a tenth (`artist_or_royalty_issue`, `country_launch`, `ads_complaint`,
+  `device_integration`) either fell under 3% or duplicated another intent's resolution.
+- **Why (flags):** measured rather than assumed. For each weak-labelled intent I counted how
+  often the brand's own first reply deflects to DM versus gives a step in-thread. The three
+  escalate-always intents deflect to DM in **68.9–79.4%** of replies; the six auto-handle
+  intents deflect in **5.7–23.2%** (except `how_to_question` at 37.2%). That line coincides
+  exactly with the "account access, money movement, or policy exception" rule — you cannot
+  answer "why was I charged twice" or "my account was hacked" in public without the account.
+- **What it cost:** `other` is **31.3%** of first-turn messages — under the 40% gate but
+  large. Roughly half of it is genuinely unresolvable traffic (KMeans cluster 0, n=1543:
+  praise, jokes, job pitches, partnership asks) and half is weak-labeller recall (e.g. "I got
+  kicked out of my premium Spotify and it won't let me back in" is `account_access` but
+  contains none of its keywords). Weak-label distribution over the 5,001 first-turn messages:
+  `other` 31.3, `library_playlist_issue` 11.1, `content_availability` 10.8,
+  `subscription_plan` 10.3, `billing_and_refund` 8.0, `app_bug` 7.6, `playback_issue` 6.8,
+  `account_access` 6.5, `feature_request` 3.9, `how_to_question` 3.8 (%).
+  `how_to_question` is the weakest auto-handle call and the first candidate to flip to
+  `False` if the eval shows it driving bad auto-handles. `definitions_block()` ships only the
+  first (terse) example per intent to hold the per-call prompt near ~255 tokens; the second,
+  longer example stays on each `Intent` for docs and few-shot use.
