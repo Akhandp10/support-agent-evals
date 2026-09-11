@@ -131,3 +131,41 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   first (discriminating) example per intent to hold the per-call prompt at 1,148 chars (~255
   tokens), including an explicit `-> sibling` pointer on each of the three close pairs; the second,
   longer example stays on each `Intent` for docs and few-shot use.
+
+## 5. Cached, rate-limited LLM client; offline reproduction mode
+- **What:** `src/support_agent/llm.py` is the only module allowed to call an LLM. `LLMClient`
+  wraps every call in a persistent JSONL cache (`data/cache/llm_cache.jsonl`) keyed by
+  `cache_key(model, messages, temperature, json_mode, max_tokens)` (a SHA-256 of the sorted
+  JSON payload, so any parameter change is a cache miss, never a stale hit), a token-bucket
+  rate limiter (`rpm`, default 25, matched to the Groq free tier), and a `transport` seam so
+  tests never touch the network — `tests/test_llm.py` passes a `fake_transport` and asserts
+  cache hit/miss counts, cross-instance cache reuse from disk, and that `offline=True` raises
+  `CacheMissError` instead of calling out. The real transport (`_groq_transport`, lazy-imports
+  `openai.OpenAI`/`RateLimitError` so the test suite has no hard dependency on the SDK) retries
+  429s with exponential backoff parsed from Groq's `try again in Ns` message, and re-raises a
+  distinct `DailyLimitError` when the 429 text mentions a per-day/TPD/RPD cap, so a script that
+  hits the daily ceiling stops cleanly and can resume tomorrow from the cache instead of
+  crashing mid-run. `config.offline()` (`LLM_OFFLINE=1`) makes the whole pipeline replay from
+  the committed cache with zero network calls — the grader's reproduction path.
+- **Why:** the assignment must be reproducible by a grader who may not have (or want to spend)
+  a Groq key, and the free tier's per-minute and per-day limits make a naive retry-on-fail
+  loop both slow and liable to blow the daily cap mid-development. Persisting every response
+  keyed by its exact inputs means re-running the pipeline (or a flaky rerun after a crash)
+  costs zero additional API calls, and cache entries are already the JSON graders can open.
+- **Model choice — pending verification:** `config.AGENT_MODEL` defaults to
+  `openai/gpt-oss-120b` and `config.JUDGE_MODEL` to `qwen/qwen3-32b`; both are placeholders
+  carried from the Task 1 scaffold, **not yet confirmed against the live Groq `/models`
+  list** — this environment has no `.env`/`GROQ_API_KEY`, so Task 7's Step 5 (list models,
+  verify `AGENT_MODEL` is present, pick `JUDGE_MODEL` from a different model family than the
+  agent with ≥ 200K TPD on the free tier, preferring a Qwen 27B/32B id and otherwise
+  `llama-3.3-70b-versatile`, then make one smoke call and confirm a line lands in the cache)
+  did not run. The intent behind picking a different family for the judge is standard:
+  an LLM grading another LLM's own family/checkpoint lineage is more likely to share blind
+  spots and biases than to catch them, so agent and judge should come from unrelated model
+  families. Once a `GROQ_API_KEY` is available, re-run Step 5 verbatim, update these two
+  defaults (and `.env.example`) to whatever the live list actually supports, and replace this
+  paragraph with the confirmed ids and TPD figures.
+- **What it cost:** `_groq_transport` is untested against a live Groq error payload (`tests/test_llm.py`
+  only exercises the fake transport), so the regex-based backoff/daily-cap detection is
+  reviewed by reading Groq's documented 429 format rather than by a live-fire test — first
+  real run should be watched for an unmatched error string.

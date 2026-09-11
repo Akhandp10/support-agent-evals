@@ -22,7 +22,7 @@ BRAND = os.getenv("BRAND", "SpotifyCares")
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 AGENT_MODEL = os.getenv("AGENT_MODEL", "openai/gpt-oss-120b")
-JUDGE_MODEL = os.getenv("JUDGE_MODEL", "qwen/qwen3-32b")  # verified against /models in Task 7
+JUDGE_MODEL = os.getenv("JUDGE_MODEL", "qwen/qwen3-32b")  # tentative default; to be verified against the live /models list (Task 7, pending GROQ_API_KEY)
 
 # Escalation thresholds, tuned on the dev slice in Task 14 (never on golden).
 CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.6"))
