@@ -35,6 +35,11 @@ _PRE = [
 _PROMISE = re.compile(r"\b(full refund|refund(ed)? (of )?\$?\d|guarantee[ds]?|will (be )?(credit|reimburse)\w*|compensat\w+)\b|\b(refund|credit|reimburse\w*|money)\b[^.!?]{0,40}\b(within \d+ (hours|days)|by (mon|tues|wednes|thurs|fri|satur|sun)day)\b", re.I)
 
 
+# The pre_check rule names, in order. Anything that has to reconstruct a decision from a
+# recorded `rule_hits` list (eval.tune) needs this instead of its own literal copy.
+PRE_RULE_NAMES = tuple(name for name, _, _ in _PRE)
+
+
 def pre_check(message: str) -> list[RuleHit]:
     return [RuleHit(name, reason) for name, reason, rx in _PRE if rx.search(message)]
 

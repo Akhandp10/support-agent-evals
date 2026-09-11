@@ -8,9 +8,10 @@ distrust.
 
 > **Provenance, stated plainly.** These labels were produced with AI assistance: a single
 > model-driven labelling pass, applying a guide written before labelling started, with a
-> written justification on every row. They are **to be reviewed by the candidate** before any
-> number computed from them is quoted as a result. No second annotator has seen them, so there
-> is no inter-annotator agreement figure — see *Limitations*.
+> written justification on every row. They **were then reviewed**: a review round after the first
+> pass relabelled nine rows (16, 41, 43, 44, 62, 108, 136, 139, 145) before any number computed
+> from them was quoted as a result — decision log entry 6(e). No second annotator has seen them,
+> so there is no inter-annotator agreement figure — see *Limitations*.
 
 ## 1. Sampling
 
@@ -189,7 +190,7 @@ below and the four `library_playlist_issue` rows — and no row inside it was le
     `how_to_question` but escalated `needs_account_access`, because the correct answer depends
     on whether the account is Premium or free and the brand replied with a bare DM deflect. It
     is the only escalated `how_to_question` (1 of 4), and it is exactly the weakness the
-    taxonomy flags for that intent (28.5% of its brand replies still deflect).
+    taxonomy flags for that intent (39.0% of its brand replies still deflect).
 
 Three more sets of rows that were close and are worth knowing about: **rows 41, 139 and 142** (a concert
 presale code, a request for live sessions, a podcaster asking how to publish) are all

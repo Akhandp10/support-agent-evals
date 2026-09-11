@@ -45,19 +45,7 @@ or the model asked for a human, the decision is escalate and the reason is the r
 into a sentence. One call rather than three, because intent, draft and escalation share the same
 context and the free tier does not stretch to 480 calls per evaluation.
 
-```mermaid
-flowchart TD
-    A["Incoming customer message"] --> B["rules.pre_check<br/>human_requested, safety_legal, pii, abusive"]
-    A --> C["Retriever.top_k<br/>TF-IDF cosine over corpus.csv, k = 3"]
-    C --> D["agent.build_messages<br/>system prompt + intent definitions + evidence"]
-    D --> E["LLMClient.chat<br/>cache lookup, else one Groq call"]
-    E --> F["agent.parse_llm_json<br/>intent, confidence, draft_reply, escalate, reason"]
-    F --> G["rules.post_check<br/>low_confidence, weak_evidence,<br/>intent_not_auto_handleable, forbidden_promise, too_long"]
-    B --> H{"any rule hit<br/>or LLM asked to escalate?"}
-    G --> H
-    H -->|yes| I["AgentDecision escalate = True<br/>reason = joined rule reasons"]
-    H -->|no| J["AgentDecision escalate = False<br/>draft_reply may be sent"]
-```
+The full decision flow is drawn in `docs/architecture.md`, diagram 1.
 
 ## 3. Golden set
 

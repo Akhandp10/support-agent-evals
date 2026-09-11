@@ -1,5 +1,5 @@
 """Exploration used to define the taxonomy: top bigrams, KMeans clusters over TF-IDF,
-and 20 random messages per cluster for manual reading. Output is read by a human; not a pipeline step."""
+and 15 random messages per cluster for manual reading. Output is read by a human; not a pipeline step."""
 import sys
 
 import pandas as pd

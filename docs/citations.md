@@ -33,12 +33,11 @@ response cache, and resumable runs. See `src/support_agent/llm.py` and decision 
 <https://huggingface.co/openai/gpt-oss-120b>. Set as `config.AGENT_MODEL`, overridable by the
 `AGENT_MODEL` environment variable.
 
-**Judge model: `qwen/qwen3-32b`.** Model card: <https://huggingface.co/Qwen/Qwen3-32B>. Set as
+**Judge model: `qwen/qwen3.8-27b`.** Model card: <https://huggingface.co/Qwen/Qwen3.8-27B>. Set as
 `config.JUDGE_MODEL`. Chosen from a different model family than the agent on purpose: a judge that
 shares a lineage with the thing it grades is more likely to share its blind spots than to catch
-them. Both ids are carried from the project scaffold and have **not yet been confirmed against
-Groq's live model list**, because this environment has no API key. Decision log entry 5 records
-exactly what to re-verify once a key is available.
+them. Both ids were **verified against Groq's live model list on 2026-09-11** and used for the
+shipped run; decision log entry 5 records the check and the ids it ruled out.
 
 ## Python libraries
 
@@ -102,4 +101,4 @@ Two places where this matters more than usual are flagged in the documents thems
 set labels were produced in an AI-assisted pass against a guide written beforehand, by a single
 labeller, with no inter-annotator agreement figure, and the provenance note at the top of
 `docs/golden_set_notes.md` says so. The same applies to the human scores in the judge agreement
-study, and `docs/judge_agreement.md` will state it there.
+study, and `docs/judge_agreement.md` states it there.

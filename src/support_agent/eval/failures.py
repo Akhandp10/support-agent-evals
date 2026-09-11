@@ -5,6 +5,7 @@ can be re-run any time without a key. Run with `python -m support_agent.eval.fai
 """
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -21,13 +22,23 @@ def _clip(text: object, n: int = 260) -> str:
 
 
 def load(results_dir: Path | None = None) -> pd.DataFrame:
-    """Join predictions, golden labels and the agent's judge scores on golden_id."""
+    """Join predictions, golden labels and the agent's judge scores on golden_id.
+
+    A directory written with `--skip-judge` has no `judge_scores.csv`, and one written with
+    `--limit` has only some of the golden rows. Both are usable here: the judge columns are
+    simply absent, section D says so, and the rest of the report is unaffected.
+    """
     rd = results_dir or config.RESULTS_DIR
     preds = pd.read_csv(rd / "predictions.csv")
     golden = pd.read_csv(config.GOLDEN_DIR / "golden_set.csv")
-    judge = pd.read_csv(rd / "judge_scores.csv")
-    judge = judge[judge["system"] == "agent"].drop(columns=["system", "candidate"])
     df = preds.merge(golden, on="golden_id", how="inner", validate="one_to_one", suffixes=("", "_gold"))
+    judge_path = rd / "judge_scores.csv"
+    if not judge_path.exists():
+        print(f"warning: no {judge_path.name} in {rd}; judge sections of the report will be empty "
+              f"(a --skip-judge run writes no judge scores)", file=sys.stderr)
+        return df
+    judge = pd.read_csv(judge_path)
+    judge = judge[judge["system"] == "agent"].drop(columns=["system", "candidate"])
     return df.merge(judge, on="golden_id", how="left", validate="one_to_one")
 
 
@@ -92,14 +103,20 @@ def build(df: pd.DataFrame) -> str:
         for _, r in grp.head(MAX_EXAMPLES).iterrows():
             L += _case(r, reply=False)
 
-    low = df[df["overall"] <= 2].sort_values(["overall", "correctness", "groundedness", "golden_id"])
-    L += [f"## D. Lowest-judged agent replies ({len(low)} scored overall ≤ 2, "
-          f"{int((df['overall'] == 1).sum())} of them a 1)", "",
-          "The judge scores replies blind and is ±1 point noisy on a single row "
-          "(`docs/judge_agreement.md`), so read these as a pile, not as verdicts. "
-          f"The {MAX_LOW_JUDGED} worst, with the evidence the reply had to work from:", ""]
-    for _, r in low.head(MAX_LOW_JUDGED).iterrows():
-        L += _case(r, evidence=True)
+    if "overall" not in df.columns:
+        print("warning: no judge scores loaded; skipping section D", file=sys.stderr)
+        L += ["## D. Lowest-judged agent replies (unavailable)", "",
+              "This results directory has no `judge_scores.csv`, so there is nothing to rank. "
+              "Re-run the evaluation without `--skip-judge` to fill this section in.", ""]
+    else:
+        low = df[df["overall"] <= 2].sort_values(["overall", "correctness", "groundedness", "golden_id"])
+        L += [f"## D. Lowest-judged agent replies ({len(low)} scored overall ≤ 2, "
+              f"{int((df['overall'] == 1).sum())} of them a 1)", "",
+              "The judge scores replies blind and is ±1 point noisy on a single row "
+              "(`docs/judge_agreement.md`), so read these as a pile, not as verdicts. "
+              f"The {MAX_LOW_JUDGED} worst, with the evidence the reply had to work from:", ""]
+        for _, r in low.head(MAX_LOW_JUDGED).iterrows():
+            L += _case(r, evidence=True)
 
     hits = df["agent_rule_hits"].fillna("")
     flagged = df[hits.str.contains("forbidden_promise") | hits.str.contains("too_long")]

@@ -87,12 +87,22 @@ signal. `post_check` raises `weak_evidence` when the best match is below `RETRIE
 So "the brand has never seen anything like this" becomes a reason to involve a human rather than a
 reason to improvise.
 
-**13. Where did 0.6 and 0.15 come from?**
+**13. Where did 0.0 and 0.3 come from?**
 `src/support_agent/eval/tune.py` grid-searches six confidence values against six retrieval values
 on `data/golden/dev_set.csv` and picks the pair with the lowest cost-weighted error, breaking ties
 towards higher automation. It calls the agent once per dev message with both thresholds at zero
-and re-applies `post_check` post hoc, so the whole grid costs one pass of LLM calls. The values
-currently in `config.py` are the untuned defaults until that run happens with a live key.
+and re-applies `post_check` post hoc, so the whole grid costs one pass of LLM calls. It picked
+`conf_threshold=0.0, retr_threshold=0.3` (weighted error 0.25, escalation recall 0.963, automation
+rate 0.225) and those are what `config.py` ships. Two caveats I would raise before anyone leaned on
+them, both in decision log entry 7. First, **the confidence axis is inert**: all six confidence
+values produce byte-identical metrics at every retrieval value, so 0.0 is the first of six tied
+candidates under the tie-break, not a measured optimum. The agent is confident almost everywhere
+(median 0.97) and the few low-confidence rows already escalate for an independent reason, so the
+gate changes no decision on this slice. Shipping 0.0 says that plainly; shipping 0.6 would have
+implied a gate that was doing work. Second, **`retr=0.3` is the top of the grid and it won by one
+dev row** — recall 25 → 26 of 27 true escalations, paid for with four more unnecessary escalations
+and a third of the remaining automation. The search stopped at its own edge on a 40-row slice, so
+the right next step is to widen the grid, not to trust the third decimal.
 
 **14. Why is `other` never auto-handled?**
 Because `other` means "I could not tell what this is". A reply written without knowing the intent
@@ -103,7 +113,8 @@ the `intent_not_auto_handleable` branch of `post_check`.
 **15. Why are account, billing and subscription always escalated?**
 Measured, not assumed. For each weak-labelled intent, decision log entry 4 counts how often the
 brand's own first reply deflects to DM instead of giving a step in-thread. Those three intents
-deflect in 65.6% to 79.4% of replies; the six auto-handle intents in 7.3% to 19.9%. That line
+deflect in 74.6% to 88.2% of replies; the six auto-handle intents in 8.9% to 23.1%
+(`how_to_question`, the weakest call, at 39.0%). Reproduce with `scripts/intent_deflection.py`. That line
 coincides with the account-access, money-movement, policy-exception rule.
 
 ## Evaluation
@@ -244,7 +255,7 @@ caught too.
   because an over-broad PII rule escalates everything and then looks excellent on recall.
 - Note the knock-on effect: `pre_check` is also the `RulesOnlyEscalation` baseline, so a stricter
   rule moves the baseline's numbers as well as the agent's. Re-run
-  `.venv/bin/python -m support_agent.eval.run --skip-judge --out results` before quoting anything.
+  `.venv/bin/python -m support_agent.eval.run --skip-judge --out results_tmp` before quoting anything.
 
 ### Exercise C: add a metric
 

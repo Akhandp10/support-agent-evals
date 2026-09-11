@@ -55,29 +55,30 @@ labeller — human or LLM — actually gets wrong. They are the deciding questio
 ## Why each auto-handle flag is what it is
 
 The flags are not a guess. For each weak-labelled intent I measured what the brand's own
-first reply actually does: `dm_deflect%` = the reply moves the customer to DM/private
-message; `resolution_step%` = the reply contains a concrete step (reinstall, restart, log
-out, clear cache, settings, "steps at…", "more info here").
+first reply actually does: `dm_deflect%` = the reply hands the customer off out of the
+thread (DM, "reach out", "contact us", a bare link); `resolution_step%` = the reply contains
+a concrete step (reinstall, restart, log out, clear cache, settings, "steps at…"). Both use
+the same regexes as the brand survey. Reproduce with `scripts/intent_deflection.py`.
 
 | intent | n | dm_deflect% | resolution_step% | auto-handle |
 |---|---|---|---|---|
-| `account_access` | 337 | **70.6** | 13.6 | No |
-| `billing_and_refund` | 373 | **79.4** | 7.2 | No |
-| `subscription_plan` | 532 | **65.6** | 9.2 | No |
-| `playback_issue` | 357 | 14.8 | 18.5 | Yes |
-| `app_bug` | 367 | 19.9 | 14.7 | Yes |
-| `library_playlist_issue` | 529 | 19.7 | 18.7 | Yes |
-| `content_availability` | 565 | 10.3 | 14.9 | Yes |
-| `feature_request` | 179 | 7.3 | **27.9** | Yes |
-| `how_to_question` | 123 | 28.5 | 17.1 | Yes (weakest call) |
-| `other` | 1590 | 23.8 | 11.1 | No |
+| `account_access` | 337 | **79.5** | 21.4 | No |
+| `billing_and_refund` | 373 | **88.2** | 11.0 | No |
+| `subscription_plan` | 532 | **74.6** | 12.6 | No |
+| `playback_issue` | 357 | 17.9 | 15.7 | Yes |
+| `app_bug` | 367 | 21.5 | 14.7 | Yes |
+| `library_playlist_issue` | 529 | 23.1 | 20.2 | Yes |
+| `content_availability` | 565 | 14.3 | 12.4 | Yes |
+| `feature_request` | 179 | 8.9 | 20.1 | Yes |
+| `how_to_question` | 123 | **39.0** | 19.5 | Yes (weakest call) |
+| `other` | 1590 | 28.9 | 12.5 | No |
 
 The split is clean: the three intents marked `auto_handle_allowed=False` are the only ones
-where the brand deflects to DM in roughly 7 out of 10 replies, and they are exactly the
-three that require **account access, money movement, or a policy exception** — you cannot
-answer "why was I charged twice" or "my account was hacked" in public without looking at
-the account. The six `True` intents are answered in-thread 71–93% of the time with a
-standard fix (reinstall, ask for OS + app version, link the "Downloads unexpectedly
+where the brand hands the customer off in roughly three replies out of four, and they are
+exactly the three that require **account access, money movement, or a policy exception** —
+you cannot answer "why was I charged twice" or "my account was hacked" in public without
+looking at the account. The six `True` intents are answered in-thread 61–91% of the time
+with a standard fix (reinstall, ask for OS + app version, link the "Downloads unexpectedly
 removed" article, explain licensing, log the idea).
 
 Per-intent justification:
@@ -85,28 +86,28 @@ Per-intent justification:
 - **`account_access` — No.** Needs account access by definition. Also the highest-harm
   failure mode: a confident wrong answer to a hacked-account report is worse than silence.
 - **`billing_and_refund` — No.** Money movement, and the most deflected intent in the whole
-  corpus (79.4%). The agent cannot see a charge, issue a refund, or promise one.
+  corpus (88.2%). The agent cannot see a charge, issue a refund, or promise one.
 - **`subscription_plan` — No.** Student verification, family invites and plan switches are
   account operations, and "can you make an exception for me" is a policy exception. A few
   members of this class are pure how-to ("can we pay a family plan upfront?"), which is the
   cost of the boundary — accepted, because getting a plan change wrong is expensive.
 - **`playback_issue` — Yes.** The brand's standard in-thread fix is real and repeatable:
-  reinstall, check platform/device, check offline mode. 14.8% DM.
+  reinstall, check platform/device, check offline mode. 17.9% deflected.
 - **`app_bug` — Yes.** Same: ask for OS + Spotify version, suggest reinstall. No account
   data needed to give the first, correct step.
 - **`library_playlist_issue` — Yes.** The published self-serve answers ("Downloads
   unexpectedly removed", the 3,333-offline-songs-per-device limit, the playlist recovery
-  page) cover most of it, and it has the highest resolution-step share of any problem intent
-  (18.7%). Caveat: genuinely lost libraries still get pulled into DM (19.7%), so the
+  page) cover most of it, and it has the highest resolution-step share of any auto-handleable
+  intent (20.2%). Caveat: genuinely lost libraries still get pulled into DM (23.1%), so the
   downstream confidence and retrieval thresholds are what catch the cases where no good
   precedent is retrieved.
-- **`content_availability` — Yes.** Lowest deflection of any problem intent (10.3%). The
+- **`content_availability` — Yes.** Lowest deflection of any problem intent (14.3%). The
   answer is a policy statement, not an account action: licensing varies by region, here's
   the info page, we'll pass the request on.
-- **`feature_request` — Yes.** Lowest deflection overall (7.3%) and the highest
-  resolution-step share (27.9%). The standard resolution is "noted, vote on the idea here" —
+- **`feature_request` — Yes.** Lowest deflection overall (8.9%), with a resolution-step
+  share near the top of the table (20.1%). The standard resolution is "noted, vote on the idea here" —
   safe to automate, as long as the agent never promises a ship date.
-- **`how_to_question` — Yes, with the least confidence.** 28.5% of these still went to DM,
+- **`how_to_question` — Yes, with the least confidence.** 39.0% of these still went to DM,
   because a fair number of "how do I…" messages are account operations in disguise ("how do
   I switch my payment to my Starbucks number"). Kept `True` because the majority really are
   answerable from the help centre; the confidence gate is what protects the rest. If the
@@ -211,7 +212,7 @@ intent that the retriever could not serve precedents for cleanly.
   "I got kicked out of my premium Spotify and it won't let me back in" are clearly
   `account_access` but contain none of its keywords. The LLM classifier is expected to beat
   the labeller here; that gap is the point of the baseline comparison.
-- `how_to_question` is the least separable intent (28.5% of its brand replies still go to DM)
+- `how_to_question` is the least separable intent (39.0% of its brand replies still deflect)
   and the most likely candidate to be flipped to `auto_handle_allowed=False` after eval.
 - `definitions_block()` ships only the *first* example per intent (1,148 chars, ~255 tokens);
   the second, longer example on each `Intent` is kept for docs and few-shot use and is not
@@ -220,6 +221,7 @@ intent that the retriever could not serve precedents for cleanly.
 ## Reproducing
 
 ```bash
+.venv/bin/python scripts/intent_deflection.py     # the dm_deflect% / resolution_step% table
 .venv/bin/python scripts/explore_intents.py 12 > /tmp/intent_explore.txt
 .venv/bin/python -c "import pandas as pd; from support_agent import config, intents; \
 d=pd.read_csv(config.brand_dir()/'corpus.csv'); d=d[d.turn_index==0]; \

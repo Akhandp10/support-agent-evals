@@ -16,6 +16,20 @@ from support_agent.llm import DailyLimitError, LLMClient
 from support_agent.retrieve import Retriever
 
 
+def reapply(decision, conf_threshold: float, retr_threshold: float) -> bool:
+    """Re-derive `decision.escalate` at a different threshold pair, without a second LLM call.
+
+    Mirrors `SupportAgent.handle`: pre-rule hits survive (they never depended on a threshold),
+    post-rules are recomputed, and the model's own escalate flag still overrides both.
+    """
+    post = rules.post_check(decision.intent, decision.confidence,
+                            decision.evidence[0].score if decision.evidence else 0.0, decision.draft_reply,
+                            conf_threshold=conf_threshold, retr_threshold=retr_threshold,
+                            max_chars=config.MAX_REPLY_CHARS)
+    pre = [h for h in decision.rule_hits if h in rules.PRE_RULE_NAMES]
+    return bool(pre or post) or decision.llm_escalate
+
+
 def tune_thresholds(dev_path: Path, llm: LLMClient | None = None) -> dict:
     dev = pd.read_csv(dev_path)
     agent = SupportAgent(llm or LLMClient(), Retriever.from_csv(config.brand_dir() / "corpus.csv"),
@@ -30,12 +44,7 @@ def tune_thresholds(dev_path: Path, llm: LLMClient | None = None) -> dict:
     y = [bool(v) for v in dev.should_escalate]
     best = None
     for c, r in itertools.product([0.0, 0.5, 0.6, 0.7, 0.8, 0.9], [0.0, 0.05, 0.1, 0.15, 0.2, 0.3]):
-        preds = []
-        for d in decisions:
-            post = rules.post_check(d.intent, d.confidence, d.evidence[0].score if d.evidence else 0.0, d.draft_reply,
-                                    conf_threshold=c, retr_threshold=r, max_chars=config.MAX_REPLY_CHARS)
-            pre = [h for h in d.rule_hits if h in {"human_requested", "safety_legal", "pii", "abusive"}]
-            preds.append(bool(pre or post) or d.llm_escalate)
+        preds = [reapply(d, c, r) for d in decisions]
         m = escalation_metrics(y, preds)
         cand = {"conf_threshold": c, "retr_threshold": r, **{k: m[k] for k in ["weighted_error", "recall", "automation_rate"]}}
         if best is None or (cand["weighted_error"], -cand["automation_rate"]) < (best["weighted_error"], -best["automation_rate"]):

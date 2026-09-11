@@ -68,7 +68,8 @@ def _groq_transport(api_key: str, base_url: str) -> Transport:
                 if re.search(r"per day|TPD|RPD|daily", text, re.I):
                     raise DailyLimitError(text) from e
                 resp_obj = getattr(e, "response", None)
-                retry_after = resp_obj.headers.get("retry-after") if resp_obj is not None else None
+                headers = getattr(resp_obj, "headers", None)
+                retry_after = headers.get("retry-after") if headers is not None else None
                 wait = None
                 if retry_after is not None:
                     try:
@@ -108,7 +109,7 @@ class LLMClient:
         if not self.cache_path.exists():
             return
         skipped = 0
-        with self.cache_path.open() as f:
+        with self.cache_path.open(encoding="utf-8") as f:
             for line in f:
                 if not line.strip():
                     continue
@@ -122,7 +123,7 @@ class LLMClient:
 
     def _append(self, key: str, model: str, tag: str, response: str) -> None:
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.cache_path.open("a") as f:
+        with self.cache_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps({"key": key, "model": model, "tag": tag, "response": response}, ensure_ascii=False) + "\n")
 
     def chat(self, model: str, messages: list[dict], *, temperature: float = 0.0, json_mode: bool = True,

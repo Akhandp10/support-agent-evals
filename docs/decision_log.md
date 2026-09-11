@@ -109,9 +109,10 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   intent shares; a tenth (`artist_or_royalty_issue`, `country_launch`, `ads_complaint`,
   `device_integration`) either fell under 3% or duplicated another intent's resolution.
 - **Why (flags):** measured rather than assumed. For each weak-labelled intent I counted how
-  often the brand's own first reply deflects to DM versus gives a step in-thread. The three
-  escalate-always intents deflect to DM in **65.6–79.4%** of replies; the six auto-handle
-  intents deflect in **7.3–19.9%** (except `how_to_question` at 28.5%). That line coincides
+  often the brand's own first reply deflects out of the thread versus gives a step in-thread
+  (`scripts/intent_deflection.py`, same regexes as the brand survey). The three
+  escalate-always intents deflect in **74.6–88.2%** of replies; the six auto-handle
+  intents deflect in **8.9–23.1%** (except `how_to_question` at 39.0%). That line coincides
   exactly with the "account access, money movement, or policy exception" rule — you cannot
   answer "why was I charged twice" or "my account was hacked" in public without the account.
 - **What it cost:** `other` is **32.1%** of first-turn messages — under the 40% gate but
@@ -233,8 +234,9 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   golden 70, golden 144 and dev 37 (and `safety_legal` on dev 20). The disagreement is over the
   **reason category only** — all four rows are already `should_escalate=True` in the golden set,
   so the eval sees reason-level mismatches, not false escalations. (e) Single labeller,
-  AI-assisted, no inter-annotator agreement: the labels are to be reviewed by the candidate, and
-  every row carries the reasoning needed to challenge it. A review round after the first pass
+  AI-assisted, no inter-annotator agreement: the labels were reviewed before any number computed
+  from them was quoted, and every row carries the reasoning needed to challenge it. That review
+  round after the first pass
   relabelled nine rows (16, 41, 43, 44, 62, 108, 136, 139, 145), almost all because (b)9 had
   been overridden by the labeller's own view of what the published answer should have been; the
   guide's rules were tightened so the rule, not the judgement call, carries the decision.

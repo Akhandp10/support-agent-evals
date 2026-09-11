@@ -1,7 +1,6 @@
 from pathlib import Path
 
 import pandas as pd
-import pytest
 
 from support_agent.data.build_pairs import build_pairs, clean_text, load_raw, time_split
 

@@ -62,6 +62,7 @@ reviewer is most likely to want changed. Paths are relative to the repository ro
 | File | What it is |
 |---|---|
 | `survey_brands.py` | The brand comparison table in decision log entry 1: pair volume, reply length, deflection share, resolution-step share, non-English share. |
+| `intent_deflection.py` | The per-intent `dm_deflect%` / `resolution_step%` table in `docs/intent_taxonomy.md`: weak-labels the first-turn corpus rows and applies the survey's deflection-any and resolution-step regexes. |
 | `explore_intents.py` | TF-IDF plus KMeans over first-turn messages, printing cluster terms and samples. Used to derive the taxonomy. |
 | `judge_consistency.py` | Re-scores forty agent replies at temperature 0.0 and 0.7 and reports agreement between the two passes. |
 
@@ -161,7 +162,7 @@ If you have ten minutes rather than an hour, read `agent.py`, `rules.py` and the
 ### Swap the model
 
 1. For one run, set `AGENT_MODEL` or `JUDGE_MODEL` in `.env`, or inline:
-   `AGENT_MODEL=llama-3.3-70b-versatile .venv/bin/python -m support_agent.eval.run --out results`.
+   `AGENT_MODEL=openai/gpt-oss-20b .venv/bin/python -m support_agent.eval.run --out results`.
 2. To change the default, edit `AGENT_MODEL` or `JUDGE_MODEL` in `src/support_agent/config.py`
    and `.env.example`.
 3. The cache key includes the model id, so every call is a miss on the new model. A full golden
@@ -199,7 +200,7 @@ There is no per-system flag, and there does not need to be, because the cache ma
 nearly free. Options in order of preference:
 
 - `make reproduce` replays everything from the cache with no network and no key.
-- `.venv/bin/python -m support_agent.eval.run --skip-judge --out results` runs predictions and the
+- `.venv/bin/python -m support_agent.eval.run --skip-judge --out results_tmp` runs predictions and the
   automated metrics but no judge calls, which is what you want while changing rules or thresholds.
 - `.venv/bin/python -m support_agent.eval.run --limit 20 --out results` runs the first twenty
   golden rows. Note that `--limit` writes to the same `results/` directory and overwrites the full

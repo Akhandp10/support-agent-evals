@@ -56,7 +56,7 @@ to the cache, so a second run is free and a run that dies halfway resumes from w
 Responsibility: one place for every path, model id, threshold and seed. Inputs: environment
 variables, optionally loaded from `.env`. Outputs: module-level constants plus `brand_dir()` and
 `offline()`. It exists so a reviewer can change the brand, the model or a threshold without
-grepping the code, and so the report can cite a single file when it says "the threshold is 0.6".
+grepping the code, and so the report can cite a single file when it says "the threshold is 0.3".
 
 ### `intents.py`
 Responsibility: the intent taxonomy and a keyword weak labeller. Inputs: a message string.

@@ -60,13 +60,14 @@ the dev slice contains no `app_bug` row). The judge model id is verified against
 ```bash
 make setup       # creates .venv and installs the package with its dev extras
 make reproduce   # offline replay of the committed LLM cache; no API key needed
-make test        # 58 tests, all offline, no network calls
+make test        # 62 tests, all offline, no network calls
 make demo MSG="my playlist vanished after the update"   # one message, needs a key
 ```
 
 `make reproduce` sets `LLM_OFFLINE=1`, which makes any prompt that is not already in
 `data/cache/llm_cache.jsonl` raise `CacheMissError` instead of calling out. The run either
-reproduces exactly or fails loudly. It replays all 520 cached responses in **about 5.5 seconds**,
+reproduces exactly or fails loudly. It rewrites `results/` in place, and the cache hit/miss
+counter in `metrics.json` is the only value that changes. It replays all 520 cached responses in **about 5.5 seconds**,
 so the whole check is under a minute after `make setup`, against an assignment budget of 15
 minutes. Its `summary.md` is byte-identical to the committed one.
 
@@ -86,13 +87,15 @@ make eval                 # full evaluation: agent, six baselines, blinded judge
 Useful flags on the harness itself:
 
 ```bash
-.venv/bin/python -m support_agent.eval.run --skip-judge --out results   # metrics, no judge calls
+.venv/bin/python -m support_agent.eval.run --skip-judge --out results_tmp   # metrics, no judge calls
 .venv/bin/python -m support_agent.eval.run --limit 20 --out results_smoke
 .venv/bin/python -m support_agent.eval.tune                             # thresholds, dev slice only
 ```
 
 **`--limit` writes to the same output directory and overwrites whatever is there.** A twenty-row
-smoke run started with `--out results` will replace a full `results/`. Pass a different `--out`,
+smoke run started with `--out results` will replace a full `results/`. `--skip-judge` does the same
+damage more quietly: pointed at `results/` it overwrites the committed reply-quality table with a
+judge-less one. Pass a different `--out`,
 as above, when you want to keep the full results.
 
 **Daily budget.** Groq's free tier caps tokens per day per model, in the region of 200K. A full
@@ -144,8 +147,8 @@ src/support_agent/
   baselines/                  intent.py, reply.py, escalation.py (trivial + simple, each task)
   eval/                       metrics.py, judge.py, agreement.py, run.py, tune.py, failures.py
 
-scripts/                      survey_brands.py, explore_intents.py, judge_consistency.py
-tests/                        15 test files, all offline
+scripts/                      survey_brands.py, explore_intents.py, intent_deflection.py, judge_consistency.py
+tests/                        16 test files, all offline
 data/processed/SpotifyCares/  corpus.csv (8,000 pairs), holdout.csv (23,429 pairs)
 data/golden/                  golden_set.csv (160), dev_set.csv (40), labeling_guide.md
 data/cache/                   llm_cache.jsonl, committed so reproduction needs no key
