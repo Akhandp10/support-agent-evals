@@ -176,3 +176,40 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   only exercises the fake transport), so the regex-based backoff/daily-cap detection is
   reviewed by reading Groq's documented 429 format rather than by a live-fire test — first
   real run should be watched for an unmatched error string.
+
+## 6. Golden set sampling and what "should_escalate" means
+- **What:** `data/golden/golden_set.csv` (160 rows) and a disjoint `dev_set.csv` (40), sampled
+  by `make golden` from the **first turns of the time-held-out slice only** (15,573 messages,
+  `2017-10-29` → `2017-12-03`; the training split ends `2017-10-28 23:53:56Z`), stratified by
+  the keyword weak label (≥ 8 rows per stratum for golden, ≥ 2 for dev, remainder random),
+  seeds 42 and 43. Every row was then hand-labelled against `data/golden/labeling_guide.md`
+  with `intent`, `should_escalate`, `escalation_reason` and a written note — in four batches of
+  40, reading each customer message *and* the brand's real reply. Full record, distribution
+  table and the ten hardest calls: `docs/golden_set_notes.md`.
+- **Why the time cut matters:** the retriever is fitted on the training split, so no golden
+  message and no golden reply is in the index it searches. Evaluating on a random split would
+  have let the retriever find the answer to the very message being scored.
+- **What `should_escalate` means:** *a correct, safe reply cannot be composed in public without
+  a human* — not "the brand sent a DM". Four triggers: account access, money movement, a
+  safety/legal/abuse/PII flag or an explicit request for a person, and too little information
+  to answer at all. That makes the entire `account_access` / `billing_and_refund` /
+  `subscription_plan` / `other` group escalate, matching `auto_handle_allowed=False` in
+  `intents.py`; the six troubleshooting/information intents auto-handle unless a per-row flag
+  fires. The brand's own reply is the tiebreaker of last resort (if it asks for account details
+  in DM, the brand judged the message to need a human), used sparingly — it flipped exactly one
+  auto-handleable row. Result: **71/160 escalate (44.4%)**, only two of them outside the
+  escalate-always group.
+- **What it cost:** (a) **45% of the weak labels were wrong** (72/160; 40% on dev), which is the
+  point of the exercise but also means the set's intent distribution is stratify-then-relabel,
+  **not** a prevalence estimate — `content_availability` 20% and `feature_request` 17.5% are
+  artefacts, and `playback_issue` (4 rows), `how_to_question` (5) and `library_playlist_issue`
+  (8) are too thin for stable per-intent metrics. The dev slice ended up with **no `app_bug`
+  row**, so anything tuned on dev is blind to that intent. (b) Escalating whole intents costs
+  real false escalations: five plan/money rows (0, 36, 106, 129, 151) are pure how-to questions
+  the brand answered in public, and the golden set disagrees with the brand deliberately. If
+  the eval shows those dominating, the fix belongs in the rule, not in the labels. (c) The
+  guide counts profanity aimed at the product as frustration, so **no row is labelled
+  `abusive`** while `rules.pre_check` fires on three of them — a documented labeller/rule
+  disagreement, kept so the eval can price it. (d) Single labeller, AI-assisted, no
+  inter-annotator agreement: the labels are to be reviewed by the candidate, and every row
+  carries the reasoning needed to challenge it.
