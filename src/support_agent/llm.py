@@ -141,5 +141,11 @@ class LLMClient:
         response = self._transport(model, messages, temperature, json_mode, max_tokens)
         self.stats["misses"] += 1
         self._cache[key] = response
-        self._append(key, model, tag, response)
+        # Tripwire, not a cache input: `reasoning_effort` is set by the transport and is absent from
+        # `cache_key` on purpose (see GPT_OSS_REASONING_EFFORT). Recording it in the human-readable
+        # `tag` means a future change to the effort shows up as a diff in the committed cache rather
+        # than silently reusing lines generated under a different reasoning budget. `tag` is never
+        # read back by `_load`, so this cannot affect hit rates on the existing 602 lines.
+        self._append(key, model, f"{tag}@{GPT_OSS_REASONING_EFFORT}" if model.startswith(GPT_OSS_PREFIX) else tag,
+                     response)
         return response

@@ -185,7 +185,7 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   live defect — but it is the first concrete confirmation that **`max_tokens` on this provider is
   a reasoning+output budget, not an output budget**, which is why the judge's 200 is the tightest
   setting in the codebase and why a more verbose reasoning model cannot be swapped in behind it
-  without raising that number.
+  without raising that number. The pin that follows from this is entry 8.
 - **What it cost:** `_groq_transport` is untested against a live Groq error payload (`tests/test_llm.py`
   only exercises the fake transport), so the regex-based backoff/daily-cap detection is
   reviewed by reading Groq's documented 429 format rather than by a live-fire test — first
@@ -286,3 +286,63 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   never exercised against the one intent whose escalation behaviour is least like the others. The
   thresholds are global rather than per-intent, which limits the damage, but a larger dev slice
   remains the top of the one-more-week list (see entry 6).
+
+## 8. Reasoning effort pinned to "low" for gpt-oss models
+
+- **What:** `src/support_agent/llm.py` defines `GPT_OSS_PREFIX = "openai/gpt-oss"` and
+  `GPT_OSS_REASONING_EFFORT = "low"`, and `_groq_transport` sends
+  `reasoning_effort="low"` on every request whose model id starts with that prefix. Nothing else
+  changed: `max_tokens` stays at the client default of 400, `agent.py` is untouched, and the Qwen
+  judge never receives the parameter.
+- **Why — this was forced, not chosen.** The first live `eval.tune` run died three rows into the
+  dev slice with `400 json_validate_failed` and
+  `failed_generation: "max completion tokens reached before generating a valid document"`.
+  Per entry 5, `max_tokens` on Groq is a **reasoning + output** budget, so `gpt-oss-120b`'s
+  reasoning tokens are billed against the agent's 400-token ceiling. Measuring completion tokens
+  on four dev messages at both settings:
+
+  | dev row | prompt | completion @ default effort | completion @ low |
+  |---|---|---|---|
+  | 0 | 791 | **405** | 162 |
+  | 1 | 764 | 245 | 113 |
+  | 2 | 726 | 215 | 129 |
+  | 3 | 752 | 348 | 178 |
+
+  Row 0 needs 405 against a 400 ceiling. **Roughly a quarter of rows truncate**, at an arbitrary
+  point in a 160-row run — the two Task 8 demos succeeded earlier by luck, not by margin. At
+  `"low"` the same turns cost 113-178 completion tokens, comfortably inside the ceiling.
+- **Why the transport rather than `agent.py`:** three fixes were possible and only this one
+  satisfies every constraint. (a) Raising `max_tokens` in `agent.py` is out — that module is frozen
+  for this task. (b) Raising `llm.chat`'s default to ~1024 changes `cache_key` for **every** call,
+  breaks `tests/test_llm.py`'s `cache_key("m", msgs, 0.0, True, 400)` which is written against that
+  default, and blows the daily budget: at default effort the pipeline averages ~1,060 tokens/call
+  and 200 calls (40 tune + 160 golden) is ~212K against a ~200K/day cap. (c) Pinning the effort
+  fixes the actual problem — the model was spending more on reasoning than an intent-plus-draft
+  task needs — and drops the same 200 calls to ~180K, inside the cap. The prefix guard keeps it
+  off the Qwen judge, which does not take the parameter in this form.
+- **Deliberately outside `cache_key`.** `reasoning_effort` is a transport constant, with the same
+  standing as the `max_retries=0` and `timeout=60` already set there, and it is **not** a
+  `cache_key` input. That is why it is a module constant rather than an `os.getenv` override: if it
+  could vary per run, a cached response generated under one reasoning budget could silently answer
+  a prompt issued under another — exactly the stale-hit failure entry 5 claims the cache design
+  prevents. A constant cannot drift between runs, so the invariant holds. As a tripwire against a
+  future edit, `LLMClient.chat` writes the effort into the cache line's human-readable `tag`
+  (`"agent@low"`); `_load` reads only `key` and `response`, so this cannot affect cache hits, but a
+  change to the effort now shows up as a diff in the committed cache instead of passing unnoticed.
+- **The cache was cleared and regenerated after the change.** Seven lines had been produced under
+  the old default effort (one smoke call, one judge probe, two demos, three tune rows); they were
+  backed up outside the repo and the file was emptied before any recorded run. Every committed line
+  was therefore generated under the configuration that ships: **202 agent lines** (2 demo + 40 tune
+  + 160 golden) plus 360 judge and 40 judge-at-0.7, 602 in total.
+- **What it cost:** (a) **Lower reasoning effort is a quality choice made under a budget
+  constraint, not a free win.** The agent's golden-set numbers (intent 0.744, judged reply overall
+  3.07) are all measured at `"low"`; nobody has measured what the same pipeline scores at default
+  effort, because doing so costs ~212K tokens against a ~200K/day cap — two days of budget for one
+  comparison. If the free-tier cap were lifted, re-running the golden set at default effort is the
+  first experiment worth doing, and it is plausible that some of the groundedness weakness
+  (3.24, the agent's worst judged dimension) is reasoning the model was not given room to do.
+  (b) `_groq_transport` remains the one module the suite cannot exercise end to end against a real
+  Groq payload; `tests/test_llm.py` now asserts the parameter is sent for gpt-oss and withheld for
+  Qwen through a stubbed `openai.OpenAI`, which covers the branch but not the provider's response
+  to it. (c) The prefix test is a string match, so a future Groq id that reasons the same way under
+  a different name would not be covered.

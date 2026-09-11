@@ -18,6 +18,13 @@ historical pairs.
 
 <!-- TODO(live-run): paste results/summary.md tables here -->
 
+On the three tasks the agent leads every baseline on intent (0.744 accuracy vs 0.463 for TF-IDF
+logistic regression) and on judged reply quality (3.07 overall vs 2.66 for nearest-neighbour),
+and it automates 32.5% of messages. **On the cost-weighted escalation metric it is 0.013 worse
+than simply escalating everything** (0.525 vs 0.512), because it misses 9 of the 78 true
+escalations; always-escalate has no misses but automates nothing. The report treats that
+trade-off in full.
+
 The evaluation has been run live against Groq: `results/` holds the artifacts and
 `data/cache/llm_cache.jsonl` is committed so `make reproduce` replays them offline with no key.
 The escalation thresholds in `src/support_agent/config.py` were tuned on the 40-row dev slice,
