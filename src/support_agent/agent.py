@@ -51,15 +51,35 @@ def build_messages(message: str, evidence: list[Evidence]) -> list[dict]:
 def parse_llm_json(text: str) -> dict:
     text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
     try:
-        return json.loads(text)
+        parsed = json.loads(text)
+        return parsed if isinstance(parsed, dict) else {}
     except json.JSONDecodeError:
         m = re.search(r"\{.*\}", text, re.S)
         if m:
             try:
-                return json.loads(m.group(0))
+                parsed = json.loads(m.group(0))
+                return parsed if isinstance(parsed, dict) else {}
             except json.JSONDecodeError:
                 pass
     return {}
+
+
+def _as_bool(value, default: bool) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        if value == 1:
+            return True
+        if value == 0:
+            return False
+        return default
+    if isinstance(value, str):
+        v = value.strip().lower()
+        if v in ("true", "yes", "1"):
+            return True
+        if v in ("false", "no", "0"):
+            return False
+    return default
 
 
 @dataclass
@@ -99,7 +119,7 @@ class SupportAgent:
         except (TypeError, ValueError):
             confidence = 0.0
         draft = str(raw.get("draft_reply") or "").strip()
-        llm_escalate = bool(raw.get("escalate", True))
+        llm_escalate = _as_bool(raw.get("escalate", True), True)
         llm_reason = str(raw.get("reason") or "").strip()
         if not raw:
             confidence, llm_escalate, llm_reason = 0.0, True, "Model returned unparseable output"
@@ -110,6 +130,9 @@ class SupportAgent:
         hits = pre + post
         escalate = bool(hits) or llm_escalate
         reasons = [h.reason for h in hits] + ([llm_reason] if llm_escalate and llm_reason else [])
-        reason = "; ".join(reasons) if escalate else (llm_reason or "Confident, grounded, auto-handleable intent")
+        if escalate:
+            reason = "; ".join(reasons) or "Model requested escalation without a stated reason"
+        else:
+            reason = llm_reason or "Confident, grounded, auto-handleable intent"
         return AgentDecision(message, intent, confidence, draft, escalate, reason, evidence,
                              [h.rule for h in hits], llm_escalate, llm_reason)

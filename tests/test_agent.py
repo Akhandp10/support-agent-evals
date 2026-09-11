@@ -42,3 +42,21 @@ def test_low_confidence_escalates_and_unknown_intent_maps_to_other(tmp_path):
 def test_parse_llm_json_tolerates_fences_and_garbage():
     assert parse_llm_json('```json\n{"a": 1}\n```')["a"] == 1
     assert parse_llm_json("not json") == {}
+    assert parse_llm_json("[1, 2]") == {}
+    assert parse_llm_json("null") == {}
+
+
+def test_llm_escalation_with_blank_reason_still_states_a_reason(tmp_path):
+    auto_ok = next(i.name for i in intents.INTENTS if i.auto_handle_allowed)
+    a = make_agent(tmp_path, {"intent": auto_ok, "confidence": 0.9, "draft_reply": "ok",
+                              "escalate": True, "reason": ""})
+    d = a.handle("my playlist disappeared after the update")
+    assert d.escalate is True and d.reason != ""
+
+
+def test_string_escalate_false_is_treated_as_false(tmp_path):
+    auto_ok = next(i.name for i in intents.INTENTS if i.auto_handle_allowed)
+    a = make_agent(tmp_path, {"intent": auto_ok, "confidence": 0.9, "draft_reply": "Try logging out and back in.",
+                              "escalate": "false", "reason": "standard fix"})
+    d = a.handle("my playlist disappeared after the update")
+    assert d.escalate is False
