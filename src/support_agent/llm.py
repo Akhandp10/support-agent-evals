@@ -35,6 +35,19 @@ def cache_key(model: str, messages: list[dict], temperature: float, json_mode: b
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+# `max_tokens` on Groq is a reasoning+output budget, not an output budget: at the default reasoning
+# effort `openai/gpt-oss-120b` spends 215-405 completion tokens on one agent turn, so the agent's
+# 400-token ceiling truncates roughly a quarter of rows and the API rejects the fragment with
+# `400 json_validate_failed`. Pinning the effort to "low" puts every observed turn at 113-178
+# completion tokens, which both fits the ceiling and keeps a 200-call run inside the free tier's
+# ~200K tokens/day. It is a fixed transport constant rather than an env override on purpose: it is
+# deliberately absent from `cache_key`, so letting it vary per run would let a cached response
+# answer a prompt issued under a different reasoning budget. Same rationale as `max_retries=0`
+# and `timeout=60` below. Only the gpt-oss family takes this parameter in this form.
+GPT_OSS_PREFIX = "openai/gpt-oss"
+GPT_OSS_REASONING_EFFORT = "low"
+
+
 def _groq_transport(api_key: str, base_url: str) -> Transport:
     from openai import OpenAI, RateLimitError  # imported lazily so tests never need it
 
@@ -44,6 +57,8 @@ def _groq_transport(api_key: str, base_url: str) -> Transport:
         kwargs = dict(model=model, messages=messages, temperature=temperature, max_tokens=max_tokens)
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
+        if model.startswith(GPT_OSS_PREFIX):
+            kwargs["reasoning_effort"] = GPT_OSS_REASONING_EFFORT
         for attempt in range(6):
             try:
                 resp = client.chat.completions.create(**kwargs)

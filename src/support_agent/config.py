@@ -22,11 +22,16 @@ BRAND = os.getenv("BRAND", "SpotifyCares")
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 AGENT_MODEL = os.getenv("AGENT_MODEL", "openai/gpt-oss-120b")
-JUDGE_MODEL = os.getenv("JUDGE_MODEL", "qwen/qwen3-32b")  # tentative default; to be verified against the live /models list (Task 7, pending GROQ_API_KEY)
+JUDGE_MODEL = os.getenv("JUDGE_MODEL", "qwen/qwen3.8-27b")  # verified against the live Groq /models list on 2026-09-11:
+# a different family from the agent (Qwen vs OpenAI), ~200K tokens/day on the free tier. Neither `qwen/qwen3-32b` nor the
+# `llama-3.3-70b-versatile` fallback is served any more; of the two listed Qwen 27B ids, only qwen3.8 returns valid JSON
+# inside the judge's 200-token budget (qwen3.6 spends it all on reasoning and 400s). See decision log entry 5.
 
-# Escalation thresholds, tuned on the dev slice in Task 14 (never on golden).
-CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.6"))
-RETRIEVAL_THRESHOLD = float(os.getenv("RETRIEVAL_THRESHOLD", "0.15"))
+# Escalation thresholds, tuned on the dev slice in Task 14 (never on golden). See decision log
+# entry 7: the confidence gate is inert on dev (all six grid values tie), so 0.0 is the honest
+# setting rather than a tuned one; the retrieval gate is the only one that moves the metric.
+CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.0"))
+RETRIEVAL_THRESHOLD = float(os.getenv("RETRIEVAL_THRESHOLD", "0.3"))
 MAX_REPLY_CHARS = 280
 TOP_K = 3
 

@@ -159,19 +159,33 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   loop both slow and liable to blow the daily cap mid-development. Persisting every response
   keyed by its exact inputs means re-running the pipeline (or a flaky rerun after a crash)
   costs zero additional API calls, and cache entries are already the JSON graders can open.
-- **Model choice — pending verification:** `config.AGENT_MODEL` defaults to
-  `openai/gpt-oss-120b` and `config.JUDGE_MODEL` to `qwen/qwen3-32b`; both are placeholders
-  carried from the Task 1 scaffold, **not yet confirmed against the live Groq `/models`
-  list** — this environment has no `.env`/`GROQ_API_KEY`, so Task 7's Step 5 (list models,
-  verify `AGENT_MODEL` is present, pick `JUDGE_MODEL` from a different model family than the
-  agent with ≥ 200K TPD on the free tier, preferring a Qwen 27B/32B id and otherwise
-  `llama-3.3-70b-versatile`, then make one smoke call and confirm a line lands in the cache)
-  did not run. The intent behind picking a different family for the judge is standard:
-  an LLM grading another LLM's own family/checkpoint lineage is more likely to share blind
-  spots and biases than to catch them, so agent and judge should come from unrelated model
-  families. Once a `GROQ_API_KEY` is available, re-run Step 5 verbatim, update these two
-  defaults (and `.env.example`) to whatever the live list actually supports, and replace this
-  paragraph with the confirmed ids and TPD figures.
+- **Model choice — verified 2026-09-11:** the live Groq `/models` list on that date returned 14
+  ids: `allam-2-7b`, `canopylabs/orpheus-arabic-saudi`, `canopylabs/orpheus-v1-english`,
+  `groq/compound`, `groq/compound-mini`, `meta-llama/llama-prompt-guard-2-22m`,
+  `meta-llama/llama-prompt-guard-2-86m`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b`,
+  `openai/gpt-oss-safeguard-20b`, `qwen/qwen3.6-27b`, `qwen/qwen3.8-27b`, `whisper-large-v3`,
+  `whisper-large-v3-turbo`. **`config.AGENT_MODEL = openai/gpt-oss-120b` is served** and a smoke
+  call returned `{"ok":true}`. The judge id had to change: the scaffold's placeholder
+  `qwen/qwen3-32b` is **no longer served**, and neither is the brief's documented fallback
+  `llama-3.3-70b-versatile` — the only text models outside the agent's own OpenAI family are the
+  two Qwen 27B ids, both at ~200K tokens/day on the free tier, so the "different family, ≥ 200K
+  TPD, prefer a Qwen 27B/32B id" rule lands on Qwen either way. Between the two, one live judge
+  call decided it: **`qwen/qwen3.8-27b` returns a well-formed score object inside `ReplyJudge`'s
+  200-token budget, while `qwen/qwen3.6-27b` spends the whole budget on reasoning tokens and the
+  API rejects the truncated output with `json_validate_failed` (400).** `config.JUDGE_MODEL` and
+  `.env.example` now default to `qwen/qwen3.8-27b`. The rationale for cross-family judging is
+  unchanged and standard: an LLM grading its own family's lineage is likelier to share blind
+  spots than to catch them.
+- **What the smoke call cost:** the brief's literal smoke call
+  (`max_tokens=20`, `json_mode=True`) **fails against a reasoning model** — `gpt-oss-120b` bills
+  its reasoning tokens against `max_tokens`, so a 20-token ceiling truncates before any JSON is
+  emitted and Groq returns `400 json_validate_failed` with an empty `failed_generation`. The same
+  call at the client's default `max_tokens=400` succeeds. Nothing in the pipeline uses a ceiling
+  that low (agent 400, judge 200), so this is a property of the one-off smoke probe rather than a
+  live defect — but it is the first concrete confirmation that **`max_tokens` on this provider is
+  a reasoning+output budget, not an output budget**, which is why the judge's 200 is the tightest
+  setting in the codebase and why a more verbose reasoning model cannot be swapped in behind it
+  without raising that number.
 - **What it cost:** `_groq_transport` is untested against a live Groq error payload (`tests/test_llm.py`
   only exercises the fake transport), so the regex-based backoff/daily-cap detection is
   reviewed by reading Groq's documented 429 format rather than by a live-fire test — first
@@ -224,3 +238,51 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   relabelled nine rows (16, 41, 43, 44, 62, 108, 136, 139, 145), almost all because (b)9 had
   been overridden by the labeller's own view of what the published answer should have been; the
   guide's rules were tightened so the rule, not the judgement call, carries the decision.
+
+## 7. Escalation thresholds: 0.0 confidence, 0.3 retrieval
+
+- **What:** `.venv/bin/python -m support_agent.eval.tune` grid-searched
+  `conf_threshold ∈ {0.0, 0.5, 0.6, 0.7, 0.8, 0.9} × retr_threshold ∈ {0.0, 0.05, 0.1, 0.15, 0.2, 0.3}`
+  on the 40-row dev slice (one agent call per message, thresholds re-applied post-hoc through
+  `rules.post_check`, so the grid costs 40 calls, not 1,440). Winner:
+  `{"conf_threshold": 0.0, "retr_threshold": 0.3, "weighted_error": 0.25, "recall": 0.963, "automation_rate": 0.225}`.
+  `config.CONFIDENCE_THRESHOLD` and `config.RETRIEVAL_THRESHOLD` now default to those.
+- **The grid has only three distinct outcomes, and the confidence axis is not one of them.** All six
+  confidence values produce byte-identical metrics at every retrieval value:
+
+  | retr | weighted error | recall | precision | automation rate |
+  |---|---|---|---|---|
+  | 0.0 – 0.15 | 0.275 | 0.926 | 0.962 | 0.350 |
+  | 0.20 | 0.300 | 0.926 | 0.926 | 0.325 |
+  | 0.30 | **0.250** | **0.963** | 0.839 | 0.225 |
+
+  So `conf_threshold=0.0` was not selected on merit — it is the first of six tied candidates under
+  the tie-break (lowest `weighted_error`, then highest `automation_rate`, both identical across the
+  axis). **The confidence gate is dead code on this slice.** The agent is confident almost
+  everywhere (median 0.97, min 0.45, 25th percentile 0.9375), and the handful of genuinely
+  low-confidence rows are already escalating for an independent reason — a `pre_check` rule hit, a
+  non-auto-handleable intent, or the LLM's own `escalate` flag — so raising the gate to 0.9 changes
+  no decision. Shipping 0.0 says that plainly; shipping the old untuned 0.6 would have implied a
+  gate that was doing work.
+- **The trade-off actually bought at `retr=0.3`:** one more true escalation caught
+  (recall 0.926 → 0.963, i.e. 25 → 26 of 27) in exchange for four more unnecessary ones
+  (precision 0.962 → 0.839) and a third of the remaining automation (automation rate 0.350 →
+  0.225). `weighted_error` prefers this because it prices a missed escalation above an unnecessary
+  one, which is the right asymmetry for support — a wrongly-escalated ticket costs an agent a
+  minute, a wrongly-automated one costs a customer their account. It is still worth stating in
+  plain terms: **the tuned configuration hands 77.5% of dev messages to a human.** That is a
+  defensible operating point for a first deployment, not an impressive one.
+- **What it cost:** (a) **`retr=0.3` is the top of the grid**, so the search stopped at its own
+  boundary and the true optimum may lie above it — the top retrieval score has median 0.342 and
+  75th percentile 0.397, so a threshold of 0.4+ is on the table and would escalate still more.
+  Extending the grid upward is a one-line change and 0 extra API calls (the dev decisions are
+  cached); it was left alone because pushing automation below 22.5% to chase a 40-row metric is
+  not a decision this slice can support. (b) **40 rows, 27 of them escalations.** Each dev row is
+  worth 2.5 points of recall, so the 0.275 → 0.250 improvement that picked the winner is *one
+  row*. Treat the chosen point as "retrieval gate on, confidence gate off", not as two calibrated
+  numbers. (c) **The dev slice contains no `app_bug` row at all** (its eight intents are
+  `account_access` 8, `billing_and_refund` 7, `other` 6, `subscription_plan` 5, `feature_request` 4,
+  `content_availability` 4, `playback_issue` 3, `library_playlist_issue` 3), so the thresholds were
+  never exercised against the one intent whose escalation behaviour is least like the others. The
+  thresholds are global rather than per-intent, which limits the damage, but a larger dev slice
+  remains the top of the one-more-week list (see entry 6).

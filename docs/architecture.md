@@ -39,8 +39,8 @@ flowchart TD
     HL --> GS["golden_set.csv, 160 rows<br/>dev_set.csv, 40 rows"]
     GS --> T["eval/tune.py<br/>threshold grid search, dev only"]
     T --> CFG["CONFIDENCE_THRESHOLD<br/>RETRIEVAL_THRESHOLD in config.py"]
-    CFG --> EV
     C --> EV["eval/run.py<br/>agent + six baselines + blinded judge"]
+    CFG --> EV
     GS --> EV
     EV --> OUT["results/<br/>predictions.csv, judge_scores.csv,<br/>metrics.json, summary.md, intent_confusion.md"]
     EV --> CACHE["data/cache/llm_cache.jsonl<br/>every LLM response, keyed by inputs"]

@@ -18,12 +18,13 @@ historical pairs.
 
 <!-- TODO(live-run): paste results/summary.md tables here -->
 
-*No live results yet.* This environment has no Groq API key, so the evaluation has not been run
-and `results/` does not exist. Once `make eval` completes, the three tables from
-`results/summary.md` (intent, escalation, reply quality) go here, and `data/cache/llm_cache.jsonl`
-is committed so `make reproduce` replays them offline. Until then the thresholds in
-`src/support_agent/config.py` are untuned defaults and the judge model id is unverified. Both are
-flagged in `docs/decision_log.md` entry 5.
+The evaluation has been run live against Groq: `results/` holds the artifacts and
+`data/cache/llm_cache.jsonl` is committed so `make reproduce` replays them offline with no key.
+The escalation thresholds in `src/support_agent/config.py` were tuned on the 40-row dev slice,
+never on the golden set — `docs/decision_log.md` entry 7 records the grid, the recall/automation
+trade-off it bought, and the two caveats worth knowing (the confidence gate turned out inert, and
+the dev slice contains no `app_bug` row). The judge model id is verified against the live
+`/models` list in entry 5.
 
 ## Quickstart
 
