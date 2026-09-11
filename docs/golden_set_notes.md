@@ -42,9 +42,14 @@ Stratifying on the weak label is what keeps rare intents (`feature_request`,
    deleted after the merge) carrying `golden_id, intent, should_escalate, escalation_reason,
    notes`. A note was written on **every one of the 200 rows**, not only the hard ones; rows
    where the weak label was rejected say so explicitly.
-4. **One retro-fix.** Row 32 was first labelled `ambiguous` and changed to `human_requested`
-   when row 114 turned out to be the same situation ("answer my DM") — the earlier row was
-   revised rather than the two being left inconsistent.
+4. **Retro-fixes.** Row 32 was first labelled `ambiguous` and changed to `human_requested` when
+   row 114 turned out to be the same situation ("answer my DM"). A review round after the first
+   pass then relabelled nine more rows — 16, 41, 43, 44, 62, 108, 136, 139, 145 — almost all of
+   them for one reason: the reference-reply rule (b)9 had been applied to some rows and
+   overridden on others by the labeller's own view of what the published answer should have
+   been. The guide's rules (b)9, tie-break 9 (the surface test) and tie-break 10 (payment
+   methods) were tightened at the same time so the rule, not the judgement call, carries the
+   decision. Old → new for every relabelled row is listed in the task report.
 5. **Merge** with the snippet in the task brief, asserting that every intent is in
    `intents.INTENT_NAMES`, every reason is in `rules.ESCALATION_CATEGORIES`, and
    `should_escalate == (escalation_reason != "none")`. The unlabelled inputs and both working
@@ -60,7 +65,8 @@ account access, money movement, a safety/legal/abuse/PII flag or an explicit req
 person, and not enough information to answer at all. Concretely this makes the whole
 `account_access` / `billing_and_refund` / `subscription_plan` / `other` group escalate, which
 matches `auto_handle_allowed=False` in `intents.py`, and leaves the six troubleshooting and
-information intents auto-handleable unless a per-row flag fires.
+information intents auto-handleable unless a per-row flag fires — which it does for six of
+them (rows 7, 43, 76, 108, 136, 145), all under the reference-reply rule.
 
 ## 3. Label distribution
 
@@ -70,20 +76,29 @@ information intents auto-handleable unless a per-row flag fires.
 | intent | n | share | escalated | weak n | agree |
 |---|---:|---:|---:|---:|---:|
 | `account_access` | 13 | 8.1% | 13 | 13 | 9 |
-| `billing_and_refund` | 19 | 11.9% | 19 | 15 | 14 |
+| `billing_and_refund` | 20 | 12.5% | 20 | 15 | 14 |
 | `subscription_plan` | 19 | 11.9% | 19 | 17 | 14 |
 | `playback_issue` | 4 | 2.5% | 0 | 11 | 3 |
 | `app_bug` | 14 | 8.8% | 1 | 14 | 6 |
-| `library_playlist_issue` | 8 | 5.0% | 0 | 12 | 5 |
+| `library_playlist_issue` | 8 | 5.0% | **4** | 12 | 5 |
 | `content_availability` | 32 | 20.0% | 0 | 19 | 14 |
-| `feature_request` | 28 | 17.5% | 0 | 9 | 8 |
-| `how_to_question` | 5 | 3.1% | 1 | 9 | 3 |
-| `other` | 18 | 11.3% | 18 | 41 | 12 |
-| **total** | **160** | | **71 (44.4%)** | | **88 (55.0%)** |
+| `feature_request` | 26 | 16.3% | 0 | 9 | 7 |
+| `how_to_question` | 4 | 2.5% | 1 | 9 | 2 |
+| `other` | 20 | 12.5% | 20 | 41 | 13 |
+| **total** | **160** | | **78 (48.8%)** | | **87 (54.4%)** |
 
-Escalation reasons, golden: `none` 89, `needs_account_access` 32, `billing_dispute` 16,
-`out_of_scope` 8, `human_requested` 8, `ambiguous` 4, `safety_legal` 3. No row was labelled
+Escalation reasons, golden: `none` 82, `needs_account_access` 36, `billing_dispute` 16,
+`out_of_scope` 10, `human_requested` 8, `ambiguous` 5, `safety_legal` 3. No row was labelled
 `abusive` or `pii` — see hardest call #2.
+
+**`library_playlist_issue` is split 4 escalated / 8 total.** Those four (rows 43, 108, 136,
+145) are the rows where the brand's reply is a bare "DM us your username or email" with no
+step, link or explanation in it, so guide rule (b)9 escalates them; the other four got a
+published fix in-thread (the "Downloads unexpectedly removed" article, the suggested-tracks
+explanation). A 50% escalation rate on an intent marked `auto_handle_allowed=True` is direct
+evidence for the caveat in `docs/intent_taxonomy.md` — that genuinely lost libraries still get
+pulled into DM — and makes `library_playlist_issue` the **second candidate, after
+`how_to_question`, to flip to non-auto-handleable** once the eval has numbers.
 
 **Dev (40).** `billing_and_refund` 8, `account_access` 7, `other` 7, `subscription_plan` 5,
 `feature_request` 4, `content_availability` 4, `playback_issue` 2, `library_playlist_issue` 2,
@@ -91,14 +106,14 @@ Escalation reasons, golden: `none` 89, `needs_account_access` 32, `billing_dispu
 `needs_account_access` 12, `billing_dispute` 8, `out_of_scope` 5, `human_requested` 1,
 `ambiguous` 1.
 
-**Weak-label disagreement: 45.0% on golden (72/160) and 40.0% on dev (16/40).** That is the
+**Weak-label disagreement: 45.6% on golden (73/160) and 40.0% on dev (16/40).** That is the
 headline number for why the weak labeller is a baseline and not ground truth. The two biggest
 movements are the ones `docs/intent_taxonomy.md` predicted:
 
-- **`other` collapses, 41 → 18.** More than half of the keyword labeller's `other` rows carry
+- **`other` collapses, 41 → 20.** Half of the keyword labeller's `other` rows carry
   a perfectly legible intent (catalogue asks with no keyword: "why is acid rap not on ???",
   "get more ben fankhauser stuff"; country launches; feature asks phrased as complaints).
-- **`feature_request` triples, 9 → 28, and `content_availability` grows 19 → 32.** Both are
+- **`feature_request` almost triples, 9 → 26, and `content_availability` grows 19 → 32.** Both are
   intents the keyword lists under-detect, and both absorb rows the labeller had filed as
   `other`, `app_bug` or `playback_issue`.
 - Against that, **`playback_issue` shrank 11 → 4**: most of its keyword hits ("streaming",
@@ -106,25 +121,30 @@ movements are the ones `docs/intent_taxonomy.md` predicted:
   questions. It is the smallest non-`other` class in the golden set at four rows, which is too
   few to measure per-intent accuracy on with any confidence.
 
-Escalation rate (44.4% golden) sits just above the 43.1% share of the escalate-always intents
-(`account_access` + `billing_and_refund` + `subscription_plan` + `other` = 69 rows),
-because only two rows escalate outside that group (#8 and #10 below) and no row inside it was
-let through.
+Escalation rate (48.8% golden) sits above the 45.0% share of the escalate-always intents
+(`account_access` + `billing_and_refund` + `subscription_plan` + `other` = 72 rows), because
+six rows escalate outside that group — **7, 43, 76, 108, 136, 145**, hardest calls #1 and #10
+below and the four `library_playlist_issue` rows — and no row inside it was let through.
 
 ## 4. The ten hardest calls
 
 1. **Row 7 — "Why does Spotify not sync to Facebook anymore?"** → `app_bug`, escalate
    `needs_account_access`. An integration failure rather than a retired feature (they ask why
    it broke, not for something new), but the brand did not understand it either and pulled it
-   into DM. This is the one place the reference-reply tiebreak overrode an auto-handleable
-   intent: I could not say what the published answer would be.
-2. **Row 70 "your web player fucking blows", row 144 "WTF", dev row 32 "you un-download my
-   library all the f\*\*king time"** → **not** `abusive`. The guide counts profanity aimed at
-   the *product* as frustration and reserves `abusive` for attacks on a person; nothing in
-   either set cleared that bar, so the golden set contains **zero `abusive` rows** while
-   `rules.pre_check` fires on all three. That is a deliberate, documented labeller/rule
-   disagreement, and the eval will surface it as a false escalation — the right place to argue
-   about the threshold is the rule, not the ground truth.
+   into DM with nothing else in the reply — guide rule (b)9. Together with row 76 and the four
+   `library_playlist_issue` rows (43, 108, 136, 145), this is one of **six** rows where the
+   reference-reply rule escalated an otherwise auto-handleable intent.
+2. **Row 70 "your web player fucking blows", row 144 "WTF", dev row 37 (an explicit track
+   title)** → **not** `abusive`. The guide counts profanity aimed at the *product*, or merely
+   quoted, as frustration and reserves `abusive` for attacks on a person; nothing in either set
+   cleared that bar, so the set contains **zero `abusive` rows** while `rules.pre_check` fires
+   `abusive` on those three (and `safety_legal` on dev row 20, where "fraud" describes the
+   customer's own bank incident). **The disagreement is over the reason category only, not over
+   whether to escalate:** every row where `pre_check` fires is already `should_escalate=True`
+   in the golden set, labelled `ambiguous`, `needs_account_access`, `out_of_scope` and
+   `billing_dispute` respectively. So the eval will show reason-level mismatches, not false
+   escalations, and the right place to argue about the threshold is the rule, not the ground
+   truth.
 3. **Row 103 — "someone hacked my account and I've lost my playlists, can I retrieve them?"**
    → `account_access`, escalate. Two intents in one sentence; tie-break 1 gives it to the
    escalate-always side. The brand answered it with a self-serve link, and I still escalated:
@@ -134,8 +154,10 @@ let through.
    `subscription_plan`, escalate. A pure how-to that the brand answered fully in public. It is
    escalated anyway because the whole money/plan class is, and `docs/intent_taxonomy.md` names
    this exact case as the accepted cost of that boundary. Rows 0, 36, 129 and 151 are the same
-   trade; if the eval shows these dominating the false-escalation count, the fix is to carve
-   "plan how-to with no account lookup" out of the rule, not to re-label the rows.
+   trade. Note the eval cannot detect this by itself — golden and agent both escalate, so they
+   agree; it shows up only when a reviewer reads the escalations and judges them unnecessary.
+   If that is the verdict, the fix is to carve "plan how-to with no account lookup" out of the
+   rule, not to re-label the rows.
 5. **Row 13 — "there's a song on the new album that is listed but won't play… everyone else
    is unable to listen"** → `content_availability`, not `playback_issue`. The deciding fact is
    *whose* playback fails: everyone's, so it is a licensing/greyed-out catalogue row, and the
@@ -143,7 +165,7 @@ let through.
    other way for the same reason.
 6. **The iPhone X cluster — rows 12, 39, 92, 95, 116 and dev 29** → `feature_request`, not
    `app_bug`. The app runs; it has simply not been adapted to a new screen size. Six rows ride
-   on this one ruling, and it is the single largest reason `feature_request` is 17.5% of the
+   on this one ruling, and it is the single largest reason `feature_request` is 16.3% of the
    set. The brand's reply ("we're working on it, stay tuned") is a roadmap answer, not a
    diagnostic, which is the evidence for it.
 7. **Rows 69 and 81 — "is this password-reset email real or phishing?" and "a text asked me
@@ -158,20 +180,23 @@ let through.
    material on. Arguable — `out_of_scope` would also be defensible.
 9. **Row 99 vs row 145 — both "I was logged out and my playlists are gone".** Row 99 adds that
    the username became a random string and Premium vanished: that is the signature of being in
-   a *different* account, so `account_access` and escalate. Row 145 has none of that evidence,
-   so it stays `library_playlist_issue` and auto-handleable, with the published recovery page
-   as the right first reply. Dev row 3 follows row 99. This pair is the clearest case in the
-   set where the same surface complaint splits on one extra clause.
+   a *different* account, so `account_access`. Row 145 has none of that evidence, so its intent
+   stays `library_playlist_issue`. Both escalate, but for different labels — 99 because the
+   intent always does, 145 because the brand's reply was a bare DM deflect (rule (b)9). Dev
+   row 3 follows row 99. This pair is the clearest case in the set of the separation the guide
+   insists on: **the message decides the intent, the reply decides the escalation.**
 10. **Row 76 — "Will my USA-based account work while I'm traveling in Europe?"** →
     `how_to_question` but escalated `needs_account_access`, because the correct answer depends
-    on whether the account is Premium or free and the brand went to DM. It is the only
-    escalated `how_to_question`, and it is exactly the weakness the taxonomy flags for that
-    intent (28.5% of its brand replies still deflect).
+    on whether the account is Premium or free and the brand replied with a bare DM deflect. It
+    is the only escalated `how_to_question` (1 of 4), and it is exactly the weakness the
+    taxonomy flags for that intent (28.5% of its brand replies still deflect).
 
-Three more that were close and are worth knowing about: **row 142** (a podcaster asking how to
-publish) was labelled `other`/`out_of_scope` with the creator-surface rows 77 and 131 even
-though the brand answered it with a public link — the conservative call, and the one most
-likely to be overturned on review; **row 86** ("please review this complaint") was labelled
+Three more sets of rows that were close and are worth knowing about: **rows 41, 139 and 142** (a concert
+presale code, a request for live sessions, a podcaster asking how to publish) are all
+`other`/`out_of_scope` under the surface test in tie-break 9 — ticketing, editorial
+programming and the creator surface are not the Spotify product, and whether the brand
+happened to post a helpful link does not change that; they sit with the other creator-surface
+rows 3, 77 and 131. **Row 86** ("please review this complaint") was labelled
 `ambiguous` even though the brand's reply reveals a student-discount thread, because the agent
 never sees the reply and the message alone says nothing; **dev row 20** says "fraud" about
 their own bank's incident, so it is `billing_dispute`, not `safety_legal` — the deterministic
@@ -186,22 +211,28 @@ rule disagrees there too.
   versioned next to the data.
 - **Stratification bias.** The sample is stratified on the *weak* label, which over-samples
   messages that contain the weak labeller's keywords and under-samples the messages it misses.
-  Since 45% of the weak labels turned out to be wrong, the golden set's intent distribution is
-  **not** an estimate of true traffic prevalence — `content_availability` at 20% and
-  `feature_request` at 17.5% are artefacts of stratify-then-relabel, not of Twitter.
-- **Thin classes.** `playback_issue` (4), `how_to_question` (5) and `library_playlist_issue`
+  Since 45.6% of the weak labels turned out to be wrong, the golden set's intent distribution
+  is **not** an estimate of true traffic prevalence — `content_availability` at 20.0% and
+  `feature_request` at 16.3% are artefacts of stratify-then-relabel, not of Twitter.
+- **Thin classes.** `playback_issue` (4), `how_to_question` (4) and `library_playlist_issue`
   (8) are too small for stable per-intent metrics; treat their accuracies as directional.
   The **dev slice contains no `app_bug` row at all** (the integrity test only requires the
-  breadth on golden), so any threshold tuned on dev is tuned blind to that intent.
-- **Escalation is policy, not observation.** 44.4% of golden rows escalate largely because the
-  policy escalates three whole intents. Where the brand answered such a message in public
-  (rows 0, 36, 106, 129, 142), the golden set disagrees with the brand *on purpose*. A reader
-  who rejects that policy should re-read those notes before reading the eval numbers.
+  breadth on golden). This is tolerated because the thresholds tuned on dev
+  (`CONFIDENCE_THRESHOLD`, `RETRIEVAL_THRESHOLD`) are **global, not per-intent**, so the gap
+  costs calibration evidence rather than correctness for that intent; a larger dev slice is a
+  one-more-week item, not a blocker.
+- **Escalation is policy, not observation.** 48.8% of golden rows escalate largely because the
+  policy escalates three whole intents plus `other`. Where the brand answered such a message in
+  public (rows 0, 36, 106, 129, 142), the golden set disagrees with the brand *on purpose*. A
+  reader who rejects that policy should re-read those notes before reading the eval numbers.
 - **The reference reply is evidence, not truth.** Several replies are plainly wrong (row 101
   routes an account-compromise report to Ticketmaster; row 80 answers a bio typo with a device
   question; row 147 asks for a date of birth and the last four card digits in a DM). The
-  labels follow the message. The one systematic exception is the DM tiebreak, used sparingly
-  (row 7 is the only auto-handleable intent it flipped).
+  labels follow the message for the **intent**; the reply is decisive only for **escalation**,
+  under rule (b)9, which flipped six otherwise auto-handleable rows — 7, 43, 76, 108, 136, 145.
+  Applying that rule consistently is the one thing a first labelling pass got wrong and a
+  review round fixed: four `library_playlist_issue` rows had been left auto-handleable on the
+  labeller's own view of what the published answer should have been.
 - **Non-English rows.** Four messages are not in English — golden 130 (Italian), 133 and 137
   (Indonesian), dev 22 (Filipino). All four were labelled on content, with `non-English` in
   the note, per the guide: language is a property of a message, not an intent. The brand

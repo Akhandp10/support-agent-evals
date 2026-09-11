@@ -195,21 +195,32 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   to answer at all. That makes the entire `account_access` / `billing_and_refund` /
   `subscription_plan` / `other` group escalate, matching `auto_handle_allowed=False` in
   `intents.py`; the six troubleshooting/information intents auto-handle unless a per-row flag
-  fires. The brand's own reply is the tiebreaker of last resort (if it asks for account details
-  in DM, the brand judged the message to need a human), used sparingly — it flipped exactly one
-  auto-handleable row. Result: **71/160 escalate (44.4%)**, only two of them outside the
-  escalate-always group.
-- **What it cost:** (a) **45% of the weak labels were wrong** (72/160; 40% on dev), which is the
-  point of the exercise but also means the set's intent distribution is stratify-then-relabel,
-  **not** a prevalence estimate — `content_availability` 20% and `feature_request` 17.5% are
-  artefacts, and `playback_issue` (4 rows), `how_to_question` (5) and `library_playlist_issue`
-  (8) are too thin for stable per-intent metrics. The dev slice ended up with **no `app_bug`
-  row**, so anything tuned on dev is blind to that intent. (b) Escalating whole intents costs
-  real false escalations: five plan/money rows (0, 36, 106, 129, 151) are pure how-to questions
-  the brand answered in public, and the golden set disagrees with the brand deliberately. If
-  the eval shows those dominating, the fix belongs in the rule, not in the labels. (c) The
-  guide counts profanity aimed at the product as frustration, so **no row is labelled
-  `abusive`** while `rules.pre_check` fires on three of them — a documented labeller/rule
-  disagreement, kept so the eval can price it. (d) Single labeller, AI-assisted, no
-  inter-annotator agreement: the labels are to be reviewed by the candidate, and every row
-  carries the reasoning needed to challenge it.
+  fires. **The message decides the intent; the brand's reply decides the escalation.** Where
+  the brand's first reply is a bare "DM us your username/email" with no step, link or
+  explanation, the brand itself judged the message to need a human and the row escalates
+  whatever the intent looks like — six rows (7, 43, 76, 108, 136, 145) turn on that rule.
+  Result: **78/160 escalate (48.8%)**, six of them outside the escalate-always group.
+- **What it cost:** (a) **45.6% of the weak labels were wrong** (73/160; 40% on dev), which is
+  the point of the exercise but also means the set's intent distribution is
+  stratify-then-relabel, **not** a prevalence estimate — `content_availability` 20.0% and
+  `feature_request` 16.3% are artefacts, and `playback_issue` (4 rows), `how_to_question` (4)
+  and `library_playlist_issue` (8) are too thin for stable per-intent metrics. The dev slice
+  ended up with **no `app_bug` row**; tolerated because the thresholds tuned on dev are global
+  rather than per-intent, with a larger dev slice as a one-more-week item. (b) Escalating whole
+  intents escalates messages the brand answered in public: five plan/money rows (0, 36, 106,
+  129, 151) are pure how-to questions. The eval cannot detect this (golden and agent both
+  escalate, so they agree) — only a reviewer reading the escalations can, and if the verdict is
+  "unnecessary" the fix belongs in the rule, not in the labels. (c) **`library_playlist_issue`
+  comes out 4 escalated / 8 total** once (b)9 is applied consistently: half of an intent marked
+  `auto_handle_allowed=True` needed the account. That is direct evidence for the caveat in
+  `docs/intent_taxonomy.md` and makes it the **second candidate after `how_to_question` to flip
+  to non-auto-handleable** after the eval. (d) The guide counts profanity aimed at the product
+  as frustration, so **no row is labelled `abusive`** while `rules.pre_check` fires `abusive` on
+  golden 70, golden 144 and dev 37 (and `safety_legal` on dev 20). The disagreement is over the
+  **reason category only** — all four rows are already `should_escalate=True` in the golden set,
+  so the eval sees reason-level mismatches, not false escalations. (e) Single labeller,
+  AI-assisted, no inter-annotator agreement: the labels are to be reviewed by the candidate, and
+  every row carries the reasoning needed to challenge it. A review round after the first pass
+  relabelled nine rows (16, 41, 43, 44, 62, 108, 136, 139, 145), almost all because (b)9 had
+  been overridden by the labeller's own view of what the published answer should have been; the
+  guide's rules were tightened so the rule, not the judgement call, carries the decision.

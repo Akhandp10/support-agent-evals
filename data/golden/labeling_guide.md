@@ -115,14 +115,19 @@ order, and the first one that fires is the recorded reason:
    about other companies. There is nothing to fix.
 8. **`ambiguous`** — it *is* a support request but there is not enough in it to answer:
    "help", "it's broken", "?", a bare screenshot mention, a reply fragment with no subject.
-9. **The reference-reply rule** — if the brand's own first reply asks the customer to move to
-   DM for account details ("can you DM us your username or email"), the brand itself judged
-   this message to need a human, and the row escalates even if the text looked
-   self-serviceable. The reason is the one that best explains *why* the brand needed the
-   account: `needs_account_access` by default, `billing_dispute` when money is involved.
-   **This rule is the tiebreaker of last resort, not the first thing checked** — see (d):
-   the brand's reply can also be wrong, so it settles genuinely close calls, it does not
-   override a clear read of the message.
+   **Splitting 7 from 8 on a content-free rant:** if the rant names a product surface that is
+   supposedly broken ("your web player sucks", "why is there no help number"), it is a support
+   complaint with no detail → `ambiguous`. If it names nothing to fix ("their page is a PR
+   stunt", "sort urself out hun") → `out_of_scope`.
+9. **The reference-reply rule** — if the brand's own first reply is a DM deflect for account
+   details ("can you DM us your username or email") **and carries no published fix**, the
+   brand itself judged this message to need a human, and the row escalates. This applies
+   **regardless of how clear the intent looks or how obvious the published answer seems to the
+   labeller** — the test is what the reply actually did, not what the labeller thinks it could
+   have done. A reply that gives a step, a link or an explanation *as well as* asking for a DM
+   does not trigger the rule. The reason is the one that best explains why the brand needed
+   the account: `needs_account_access` by default, `billing_dispute` when money is involved.
+   See (d) on the one thing this rule cannot do: it decides **escalation**, never the intent.
 
 Do **not** escalate (`escalation_reason = "none"`) when the message is a troubleshooting or
 information request with a standard published answer: playback problems, app crashes,
@@ -152,7 +157,17 @@ in 71–93% of those replies.
 8. **Language is not an intent.** Non-English messages are labelled on their content like any
    other row, with `non-English` recorded in `notes`. They are not automatically `other` and
    not automatically escalated.
-9. **One intent per row.** Multi-issue messages get the intent of the primary complaint —
+9. **The surface test for non-product questions.** If the request belongs to a different
+   Spotify surface or to no Spotify product at all — creator/artist matters (publishing,
+   profiles, royalties, playlist pitches), concert presales and ticketing, editorial
+   programming, recruitment, partnerships — it is `other` + `out_of_scope`. **Decide this on
+   the surface, not on whether the brand happened to answer it publicly.** The brand sometimes
+   posts a helpful link for a creator question; that does not make it customer support.
+10. **A question about an unsupported or unavailable payment method is
+   `billing_and_refund`,** not `feature_request` and not `how_to_question`: "can I pay with a
+   gift card / Google Play wallet / phone credit". Money is the subject even when the answer
+   is "that method does not exist".
+11. **One intent per row.** Multi-issue messages get the intent of the primary complaint —
    the one the customer leads with, or the one the brand answered — with the second issue
    named in `notes`.
 
@@ -167,7 +182,10 @@ a competent human did with this message, and it is the deciding evidence for the
 - The brand sometimes DMs a message that has a perfectly good public answer (agent habit,
   shift policy, a thread we cannot see), and sometimes answers in public something that
   really needed the account. Where the message is clear, the message wins.
-- Where the message is genuinely balanced, the brand's behaviour breaks the tie — it is the
-  only observable standard for "this needed a human" that exists in this dataset.
+- **On escalation the reply is decisive, on intent it is not.** A bare DM-for-the-account
+  deflect settles `should_escalate` under (b)9 whatever the message looked like — it is the
+  only observable standard for "this needed a human" in this dataset. It never sets the
+  intent, and a reply that answers publicly never *prevents* an escalation that (b) requires
+  or moves a row onto a surface it does not belong to (tie-break 9).
 - `weak_label` is a keyword vote with no understanding of the sentence. It was never copied;
   where the final label differs, `notes` says so.
