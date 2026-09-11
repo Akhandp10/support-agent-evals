@@ -70,6 +70,12 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   filtered, not just the customer side) -> **corpus 8,000** (capped by `CORPUS_MAX_PAIRS`,
   sampled with `SEED=42`) and **holdout 23,429**, of which **15,573 are first-turn**
   (`turn_index == 0`).
+- **Fix round 1 (Task 4) amendment:** `clean_text` now runs `html.unescape` first, so raw
+  entities (`&gt;`, `&amp;`) no longer reach prompts or retrieved precedents. Two replies that
+  previously cleared `MIN_CHARS` now clean to under it (e.g. a reply whose length was mostly
+  `&amp;`), so the pair total is **40,165**, not 40,167. Corpus and holdout row counts are
+  unchanged (8,000 / 23,429, holdout first-turn still 15,573), but the seeded corpus sample
+  redraws from a pool two rows smaller, so first-turn in corpus moves 5,001 -> 4,952.
 
 ## 3. Time split by day, 75/25
 - **What:** `time_split()` splits pairs by calendar day (floor to `D`) rather than randomly:
@@ -92,7 +98,7 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   `library_playlist_issue`, `content_availability`, `feature_request`, `how_to_question`.
   Full derivation in `docs/intent_taxonomy.md`.
 - **Why (size):** `scripts/explore_intents.py 12` (TF-IDF 1–2 grams + KMeans, `SEED=42`) over
-  the 5,001 first-turn corpus messages, plus 200 messages read by hand under two different
+  the first-turn corpus messages (4,952 after the HTML-unescape rebuild), plus 200 messages read by hand under two different
   sample seeds. The clusters do not map one-to-one onto intents: KMeans cuts on vocabulary
   ("song", "album", "playlist" spread across five clusters), while the taxonomy has to cut on
   *what is broken and who can fix it*. So the song/album/playlist clusters were split three
@@ -104,19 +110,24 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   `device_integration`) either fell under 3% or duplicated another intent's resolution.
 - **Why (flags):** measured rather than assumed. For each weak-labelled intent I counted how
   often the brand's own first reply deflects to DM versus gives a step in-thread. The three
-  escalate-always intents deflect to DM in **68.9–79.4%** of replies; the six auto-handle
-  intents deflect in **5.7–23.2%** (except `how_to_question` at 37.2%). That line coincides
+  escalate-always intents deflect to DM in **65.6–79.4%** of replies; the six auto-handle
+  intents deflect in **7.3–19.9%** (except `how_to_question` at 28.5%). That line coincides
   exactly with the "account access, money movement, or policy exception" rule — you cannot
   answer "why was I charged twice" or "my account was hacked" in public without the account.
-- **What it cost:** `other` is **31.3%** of first-turn messages — under the 40% gate but
+- **What it cost:** `other` is **32.1%** of first-turn messages — under the 40% gate but
   large. Roughly half of it is genuinely unresolvable traffic (KMeans cluster 0, n=1543:
   praise, jokes, job pitches, partnership asks) and half is weak-labeller recall (e.g. "I got
   kicked out of my premium Spotify and it won't let me back in" is `account_access` but
   contains none of its keywords). Weak-label distribution over the 5,001 first-turn messages:
-  `other` 31.3, `library_playlist_issue` 11.1, `content_availability` 10.8,
-  `subscription_plan` 10.3, `billing_and_refund` 8.0, `app_bug` 7.6, `playback_issue` 6.8,
-  `account_access` 6.5, `feature_request` 3.9, `how_to_question` 3.8 (%).
+  `other` 32.1, `content_availability` 11.4, `subscription_plan` 10.7,
+  `library_playlist_issue` 10.7, `billing_and_refund` 7.5, `app_bug` 7.4, `playback_issue` 7.2,
+  `account_access` 6.8, `feature_request` 3.6, `how_to_question` 2.5 (%). A vote is one
+  *non-overlapping matched span*, not one keyword, so nested phrases ("double charged" +
+  "charged") score once; that correction alone cut `how_to_question` from 3.8% to 2.5%, which
+  is the only intent below the brief's ≥ 3% rule and is kept on the strength of its distinct
+  resolution rather than its volume.
   `how_to_question` is the weakest auto-handle call and the first candidate to flip to
   `False` if the eval shows it driving bad auto-handles. `definitions_block()` ships only the
-  first (terse) example per intent to hold the per-call prompt near ~255 tokens; the second,
+  first (discriminating) example per intent to hold the per-call prompt at 1,148 chars (~255
+  tokens), including an explicit `-> sibling` pointer on each of the three close pairs; the second,
   longer example stays on each `Intent` for docs and few-shot use.

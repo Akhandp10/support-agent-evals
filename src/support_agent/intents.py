@@ -13,138 +13,168 @@ OTHER = "other"
 class Intent:
     name: str
     definition: str
-    examples: list[str]
+    examples: tuple[str, ...]
     auto_handle_allowed: bool
-    keywords: list[str] = field(default_factory=list)
+    keywords: tuple[str, ...] = field(default_factory=tuple)
 
 
 # Order matters: weak_label() breaks ties in favour of the earlier intent, so the three
 # intents that must escalate are listed first and win any tie against a self-serve intent.
+# Definitions carry an explicit "-> sibling" discriminator for the three close pairs
+# (billing/subscription, playback/app_bug, content/library), because those are the boundaries
+# a labeller — human or LLM — actually gets wrong.
 INTENTS: list[Intent] = [
     Intent(
         "account_access",
-        "Login or password reset fails, hacked, or deletion.",
-        ["can't log in, was hacked",
-         "my account was hacked and I can no longer log in"],
+        "Login/password reset fails, hacked, deletion.",
+        ("can't log in, hacked",
+         "my account was hacked and I can no longer log in"),
         False,
-        ["hacked", "hack", "password", "log in", "login", "logged out", "log into", "sign in",
+        ("hacked", "hack", "password", "log in", "login", "logged out", "log into", "sign in",
          "signin", "logging in", "locked out", "username", "recovery email", "reset email",
-         "delete my account", "deactivated", "access my account", "account back", "stolen"],
+         "delete my account", "deactivated", "access my account", "account back", "stolen"),
     ),
     Intent(
         "billing_and_refund",
-        "Wrong or double charge, payment fails, refund.",
-        ["charged twice, want a refund",
-         "I cancelled three months ago and you keep taking my money"],
+        "Wrong charge, failed payment, refund; plan change -> subscription_plan.",
+        ("I cancelled three months ago and you keep taking my money",
+         "you charged me twice for over 19 months and I need a refund"),
         False,
-        ["charged", "charge", "charges", "charging", "refund", "refunded", "billed", "billing",
-         "bill", "invoice", "receipt", "money back", "debited", "credit card", "payment",
-         "paypal", "gift card", "giftcard", "overcharged", "double charged", "my money",
-         "prepaid", "price", "paying"],
+        # "charged" is kept alongside "charge": \b-anchored, "charge" does not match "charged".
+        # Redundant nesting like "double charged" is dropped -- _distinct_hits() would collapse
+        # it into the "charged" span anyway.
+        ("charged", "charge", "charges", "charging", "overcharged", "refund", "refunded",
+         "billed", "billing", "bill", "invoice", "receipt", "money back", "debited",
+         "credit card", "payment", "paypal", "gift card", "giftcard", "my money",
+         "prepaid", "price", "paying"),
     ),
     Intent(
         "subscription_plan",
-        "Premium/Family/Student/trial plan or cancellation.",
-        ["can't add son to family plan",
-         "it says it can't verify me as a student when I switch plans"],
+        "Premium/Family/Student/trial plan or cancel; charge -> billing_and_refund.",
+        ("can't add son to family plan",
+         "it says it can't verify me as a student when I switch plans"),
         False,
-        ["student", "family plan", "premium family", "family account", "upgrade", "upgraded",
-         "downgrade", "downgraded", "free trial", "trial", "subscription", "subscribe",
+        ("student", "family plan", "premium family", "family account", "upgrade", "upgraded",
+         "downgrade", "downgraded", "trial", "subscription", "subscribe",
          "unsubscribe", "cancel", "cancelled", "hulu", "unidays", "nus", "renew", "renewal",
-         "invite", "invitation", "verify", "verified", "sign up", "signup", "duo", "membership"],
+         "invite", "invitation", "verify", "verified", "sign up", "signup", "duo", "membership"),
     ),
     Intent(
         "playback_issue",
-        "Audio won't start, skips, stutters, or shuffle/offline bugs.",
-        ["songs keep skipping",
-         "it says not available in offline mode, it has never done this before"],
+        "Saved content won't play or skips; crashes -> app_bug.",
+        ("not available in offline mode",
+         "songs keep skipping after ten seconds and then it stops"),
         True,
-        ["won't play", "wont play", "can't play", "cant play", "not playing", "stopped playing",
-         "keeps skipping", "skipping", "skips", "skip", "stutter", "stuttering", "buffering",
+        ("won't play", "wont play", "can't play", "cant play", "not playing", "stopped playing",
+         "skipping", "skips", "skip", "stutter", "stuttering", "buffering",
          "shuffle", "offline mode", "no sound", "playback", "pausing", "paused", "pauses",
          "repeat", "volume", "queue", "can't listen", "cant listen", "won't let me listen",
-         "play my", "playing", "won't stream", "streaming"],
+         "play my", "playing", "won't stream", "streaming"),
     ),
     Intent(
         "app_bug",
-        "App crashes, freezes, or broke after an update.",
-        ["app crashes on share",
-         "the desktop app has been unusable since the last iOS 11 update"],
+        "Client crashes, freezes or won't open; audio -> playback_issue.",
+        ("app crashes on share",
+         "the desktop app has been unusable since the last iOS 11 update"),
         True,
-        ["crash", "crashes", "crashing", "crashed", "freezes", "frozen", "freezing", "glitch",
+        ("crash", "crashes", "crashing", "crashed", "freezes", "frozen", "freezing", "glitch",
          "bug", "error", "broken", "not working", "doesn't work", "does not work", "won't work",
-         "wont work", "isn't working", "reinstall", "uninstall", "ios 11", "ios", "android",
+         "wont work", "isn't working", "reinstall", "uninstall", "ios", "android",
          "desktop app", "web player", "battery", "cpu", "lagging", "app won't", "fix the app",
-         "update", "updated", "blank screen", "loading"],
+         "update", "updated", "blank screen", "loading"),
     ),
     Intent(
         "library_playlist_issue",
-        "Saved songs, playlists or downloads gone or unsynced.",
-        ["my saved songs are gone",
-         "the playlist I made on my computer is not appearing on my phone"],
+        "Own saved songs/playlists/downloads gone; catalogue -> content_availability.",
+        ("my saved songs vanished",
+         "the playlist I made on my computer is not appearing on my phone"),
         True,
-        ["playlist", "playlists", "saved songs", "my songs", "library", "downloaded", "download",
+        ("playlist", "playlists", "saved songs", "my songs", "library", "downloaded", "download",
          "downloads", "deleted", "deleting", "disappeared", "vanished", "lost", "gone", "recover",
          "restore", "sync", "synced", "liked songs", "my music", "song limit", "download limit",
-         "10k", "local file", "local files"],
+         "10k", "local file", "local files"),
     ),
     Intent(
         "content_availability",
-        "Track, album, artist or country missing from Spotify.",
-        ["this album isn't on Spotify",
-         "you need to launch in Kenya, I am tired of using a VPN"],
+        "Song/album/artist/country never on Spotify or pulled; own saves -> library_playlist_issue.",
+        ("album not on Spotify",
+         "you need to launch in Kenya, I am tired of using a VPN"),
         True,
-        ["not on spotify", "on spotify", "album", "albums", "artist", "artists", "discography",
+        ("not on spotify", "on spotify", "album", "albums", "artist", "artists", "discography",
          "unavailable", "not available", "isn't available", "put back", "taken off", "removed",
          "remove", "launch in", "in my country", "region", "catalogue", "catalog", "licensing",
          "greyed out", "single", "ep", "track", "tracks", "mixtape", "soundtrack", "release",
-         "released", "upload"],
+         "released", "upload"),
     ),
     Intent(
         "feature_request",
-        "Wants a feature that doesn't exist or was retired.",
-        ["make an Apple Watch app",
-         "we would like it if you supported two factor auth"],
+        "Wants a feature that doesn't exist or is retired.",
+        ("add an Apple Watch app",
+         "we would like it if you supported two factor auth"),
         True,
-        ["feature", "features", "suggestion", "suggest", "please add", "please make", "wish",
+        ("feature", "features", "suggestion", "suggest", "please add", "please make", "wish",
          "would love", "i'd love", "petition", "bring back", "option to", "ability to",
          "apple watch", "iwatch", "lyrics", "two factor", "please bring", "hope you",
-         "would be great", "should be able", "add an option", "feature request", "request"],
+         "would be great", "should be able", "add an option", "request"),
     ),
     Intent(
         "how_to_question",
-        "Asks how to use a feature that is working fine.",
-        ["how do I clear the queue?",
-         "how do the daily mixes work, is it based on my liked songs?"],
+        "Asks how to use a feature that works fine.",
+        ("how do I clear the queue",
+         "how do the daily mixes work, is it based on my liked songs?"),
         True,
-        ["how do i", "how can i", "how do you", "how do we", "how do", "how to", "how does",
-         "how would i", "how i can", "is there a way", "where can i", "where do i", "where is the",
+        ("how do", "how to", "how does", "how can i", "how would i", "how i can",
+         "is there a way", "where can i", "where do i", "where is the", "which settings",
          "what is the best way", "any way to", "any idea how", "is it possible", "do i have to",
-         "what happens if", "can you explain", "explain", "steps to", "what does this mean",
-         "how long", "how are"],
+         "what happens", "what will happen", "explain", "steps to", "what does this mean", "what do i do",
+         "walk me through", "instructions", "tutorial", "do i need to", "who do i",
+         "how long", "how are", "how much"),
     ),
     Intent(
         OTHER,
-        "Praise, rants, pitches, artist/royalty, or too vague.",
-        ["hey I got an issue", "thanks, excellent help"],
+        "Praise, rants, pitches, or too vague to act on.",
+        ("hey I got an issue", "thanks, excellent help"),
         False,
-        [],
+        (),
     ),
 ]
 INTENT_NAMES = [i.name for i in INTENTS]
 _BY_NAME = {i.name: i for i in INTENTS}
+_PATTERNS: dict[str, list[re.Pattern[str]]] = {
+    i.name: [re.compile(r"\b" + re.escape(k) + r"\b") for k in i.keywords] for i in INTENTS
+}
 
 
 def by_name(name: str) -> Intent:
     return _BY_NAME.get(name, _BY_NAME[OTHER])
 
 
+def _distinct_hits(patterns: list[re.Pattern[str]], text: str) -> int:
+    """Number of non-overlapping matched spans.
+
+    Counting one vote per keyword double-counts nested keywords: "double charged" would fire
+    both "double charged" and "charged", and "how do i" would fire both "how do i" and
+    "how do", inflating an intent purely for having a longer phrase in its list. Collecting
+    spans and taking the largest non-overlapping set counts each piece of evidence once.
+    """
+    spans = [m.span() for p in patterns for m in p.finditer(text)]
+    spans.sort(key=lambda s: (s[1], s[0]))
+    hits, last_end = 0, -1
+    for start, end in spans:
+        if start >= last_end:
+            hits, last_end = hits + 1, end
+    return hits
+
+
 def weak_label(text: str) -> str:
-    """Keyword vote: the intent with the most keyword hits wins; ties -> earlier intent; none -> other."""
-    t = text.lower()
+    """Keyword vote: the intent with the most distinct keyword spans wins; ties -> earlier
+    intent; none -> other."""
+    if not isinstance(text, str):
+        return OTHER
+    t = text.lower().replace("’", "'")  # curly apostrophes are common in the corpus
     best, best_hits = OTHER, 0
     for intent in INTENTS:
-        hits = sum(1 for k in intent.keywords if re.search(r"\b" + re.escape(k) + r"\b", t))
+        hits = _distinct_hits(_PATTERNS[intent.name], t)
         if hits > best_hits:
             best, best_hits = intent.name, hits
     return best
@@ -153,9 +183,9 @@ def weak_label(text: str) -> str:
 def definitions_block() -> str:
     """Compact text used inside the agent prompt (kept short for the token budget).
 
-    Only the first (deliberately terse) example per intent goes into the prompt; the second,
-    longer example is kept on the Intent for docs and few-shot use. Two examples per intent
-    roughly doubled the block, which lands in every classify call.
+    Only the first (deliberately discriminating) example per intent goes into the prompt; the
+    second, longer example is kept on the Intent for docs and few-shot use. Two examples per
+    intent roughly doubled the block, which lands in every classify call.
     """
     lines = []
     for i in INTENTS:

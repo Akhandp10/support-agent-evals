@@ -11,6 +11,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "mini_twcs.csv"
 def test_clean_text_strips_mentions_urls_and_whitespace():
     assert clean_text("@SpotifyCares my  playlist vanished https://t.co/abc") == "my playlist vanished"
     assert clean_text("@SpotifyCares @115712 charged twice!!") == "charged twice!!"
+    assert clean_text("Settings &gt; Language &amp; more") == "Settings > Language & more"
 
 
 def test_build_pairs_links_customer_to_brand_reply_and_turn_index():

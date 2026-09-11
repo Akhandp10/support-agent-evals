@@ -10,6 +10,7 @@ learn or retrieve from.
 """
 from __future__ import annotations
 
+import html
 import re
 import sys
 from pathlib import Path
@@ -25,7 +26,10 @@ MIN_CHARS = 10
 
 
 def clean_text(text: str) -> str:
-    text = MENTION_RE.sub(" ", str(text))
+    # Unescape first: the raw dump stores "&gt;" / "&amp;", which would otherwise reach every
+    # prompt and every retrieved precedent verbatim (e.g. "Settings &gt; Language").
+    text = html.unescape(str(text))
+    text = MENTION_RE.sub(" ", text)
     text = URL_RE.sub(" ", text)
     return WS_RE.sub(" ", text).strip()
 

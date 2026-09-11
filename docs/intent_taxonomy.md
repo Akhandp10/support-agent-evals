@@ -1,31 +1,56 @@
 # Intent taxonomy — SpotifyCares
 
 Nine intents plus `other`, derived from `data/processed/SpotifyCares/corpus.csv`
-(8,000 pairs; **5,001 are first-turn**, `turn_index == 0`). The holdout was not read:
+(8,000 pairs; **4,952 are first-turn**, `turn_index == 0`). The holdout was not read:
 it feeds the evaluation set.
 
-Shares below are the **weak keyword labeller** (`intents.weak_label`) over those 5,001
+Shares below are the **weak keyword labeller** (`intents.weak_label`) over those 4,952
 first-turn messages — an estimate of prevalence, not ground truth. The labeller exists to
 stratify sampling and to give the baseline something to beat; the LLM classifier reads the
-definitions and examples, never the keywords.
+definitions and examples, never the keywords. A vote is one *non-overlapping matched span*,
+so a message saying "double charged" scores `billing_and_refund` once, not twice.
 
 ## The taxonomy
 
 | intent | definition | auto-handle | typical brand resolution (verbatim reply from the corpus) | est. share |
 |---|---|---|---|---|
-| `account_access` | Login or password reset fails, hacked, or deletion. | **No** | "Hey! That doesn't sound good. Could you DM us your account's email address? We'll take a look backstage /AU" | 6.5% |
-| `billing_and_refund` | Wrong or double charge, payment fails, refund. | **No** | "Hey there! Can you DM us your account's username and email address? We'll take a look backstage /SY" | 8.0% |
-| `subscription_plan` | Premium/Family/Student/trial plan or cancellation. | **No** | "Hey! Can you let us know which university you're currently attending? More info about the student discount here: /NQ" | 10.3% |
-| `playback_issue` | Audio won't start, skips, stutters, or shuffle/offline bugs. | Yes | "Hey there! Could you try uninstalling and reinstalling the app? Let us know how it goes /DF" | 6.8% |
-| `app_bug` | App crashes, freezes, or broke after an update. | Yes | "Hey, that doesn't sound good! Which operating system and Spotify version are you running? We'll see what we can suggest /MA" | 7.6% |
-| `library_playlist_issue` | Saved songs, playlists or downloads gone or unsynced. | Yes | "Hey, sorry to hear that! Check out the steps under “Downloads unexpectedly removed” at They should help /RH" | 11.1% |
-| `content_availability` | Track, album, artist or country missing from Spotify. | Yes | "Hi! Thanks for the heads up. Sometimes content gets removed due to licensing issues. For more info, click here: /AU" | 10.8% |
-| `feature_request` | Wants a feature that doesn't exist or was retired. | Yes | "Hi Clayton! Nice idea. Here's some more info about lyrics on the app: 🙂 /T" | 3.9% |
-| `how_to_question` | Asks how to use a feature that is working fine. | Yes | "Hi there! Can you head over to Settings > Language > Choose Language and select the one that works for you? Keep us posted /NY" | 3.8% |
-| `other` | Praise, rants, pitches, artist/royalty, or too vague. | **No** | "Hey Patricia, help's here! Can you tell us what's happening exactly? We'll see what we can suggest /CH" | 31.3% |
+| `account_access` | Login/password reset fails, hacked, deletion. | **No** | "Hey, help's here! Can you DM us your account's username or email address? We'll take a look under the hood /RS" | 6.8% |
+| `billing_and_refund` | Wrong charge, failed payment, refund; plan change → `subscription_plan`. | **No** | "Hey there! Can you DM us your account's username and email address? We'll take a look backstage /SY" | 7.5% |
+| `subscription_plan` | Premium/Family/Student/trial plan or cancel; charge → `billing_and_refund`. | **No** | "Hey! Can you let us know which university you're currently attending? More info about the student discount here: /NQ" | 10.7% |
+| `playback_issue` | Saved content won't play or skips; crashes → `app_bug`. | Yes | "Hey Dean! Best thing to try here is a reinstall. Just follow the steps at Let us know how it goes /MX" | 7.2% |
+| `app_bug` | Client crashes, freezes or won't open; audio → `playback_issue`. | Yes | "Hey Mark, help's here! Can you let us know your exact OS X and Spotify versions? We'll see what we can suggest /JP" | 7.4% |
+| `library_playlist_issue` | Own saved songs/playlists/downloads gone; catalogue → `content_availability`. | Yes | "Hey, sorry to hear that! Check out the steps under “Downloads unexpectedly removed” at They should help /RH" | 10.7% |
+| `content_availability` | Song/album/artist/country never on Spotify or pulled; own saves → `library_playlist_issue`. | Yes | "Hey Anders! Sometimes content gets temporarily removed because of licensing changes. Hopefully we'll have it available again soon /JX" | 11.4% |
+| `feature_request` | Wants a feature that doesn't exist or is retired. | Yes | "Hi Shawn. Check out the official idea and add your vote to let our devs know it's something you'd like to see: /JU" | 3.6% |
+| `how_to_question` | Asks how to use a feature that works fine. | Yes | "Hi there! Can you head over to Settings > Language > Choose Language and select the one that works for you? Keep us posted /NY" | 2.5% |
+| `other` | Praise, rants, pitches, or too vague to act on. | **No** | "Hey, help's here! Can you tell us what's happening exactly and on what device? We'll see what we can suggest /JM" | 32.1% |
 
 Distribution check (Step 4 gate: `other` ≤ 40%, every other intent ≥ 2%) — **passes**:
-`other` 31.3%, minimum non-other 3.8%. Every intent also clears the brief's stricter ≥ 3% rule.
+`other` 32.1%, minimum non-other 2.5%.
+
+`how_to_question` is the one intent that does **not** clear the brief's stricter ≥ 3% rule.
+It did (3.8%) before the weak labeller was fixed to count non-overlapping spans; roughly a
+third of its old share was the double-count artefact of "how do i" *and* "how do" both firing
+on the same four words. The honest number is 2.5%, and the intent is kept because it has a
+distinct resolution (link the help-centre article / name the setting) that no other intent
+covers — see the reply quoted above.
+
+### Boundary rules for the three close pairs
+
+The definitions carry an explicit `-> sibling` pointer, because these are the boundaries a
+labeller — human or LLM — actually gets wrong. They are the deciding question in each case:
+
+- **`billing_and_refund` vs `subscription_plan`** — is the complaint about *money that moved*
+  (wrong, double, unexpected charge; failed payment; refund) or about *which plan the account
+  is on* (student verification, family invite, upgrade, cancel)? "You charged me twice" is
+  billing; "I can't add my son to the family plan" is subscription.
+- **`playback_issue` vs `app_bug`** — the content exists and is saved, but won't come out of
+  the speaker → playback. The client itself crashes, freezes, won't open or won't update →
+  app_bug. "It skips every ten seconds" is playback; "it crashes when I hit share" is app_bug.
+- **`content_availability` vs `library_playlist_issue`** — whose content is missing? Never on
+  Spotify, or pulled from the catalogue → content_availability. The customer's *own* saved
+  songs, playlists or downloads vanished → library_playlist_issue. "Why isn't this album on
+  Spotify" vs "all my saved songs are gone".
 
 ## Why each auto-handle flag is what it is
 
@@ -36,22 +61,22 @@ out, clear cache, settings, "steps at…", "more info here").
 
 | intent | n | dm_deflect% | resolution_step% | auto-handle |
 |---|---|---|---|---|
-| `account_access` | 323 | **73.7** | 12.4 | No |
-| `billing_and_refund` | 402 | **79.4** | 6.5 | No |
-| `subscription_plan` | 514 | **68.9** | 8.2 | No |
-| `playback_issue` | 342 | 15.8 | 17.5 | Yes |
-| `app_bug` | 378 | 15.6 | 17.7 | Yes |
-| `library_playlist_issue` | 555 | 23.2 | 17.8 | Yes |
-| `content_availability` | 539 | 12.1 | 13.0 | Yes |
-| `feature_request` | 193 | 5.7 | **28.5** | Yes |
-| `how_to_question` | 188 | 37.2 | 17.6 | Yes (weakest call) |
-| `other` | 1567 | 23.9 | 11.3 | No |
+| `account_access` | 337 | **70.6** | 13.6 | No |
+| `billing_and_refund` | 373 | **79.4** | 7.2 | No |
+| `subscription_plan` | 532 | **65.6** | 9.2 | No |
+| `playback_issue` | 357 | 14.8 | 18.5 | Yes |
+| `app_bug` | 367 | 19.9 | 14.7 | Yes |
+| `library_playlist_issue` | 529 | 19.7 | 18.7 | Yes |
+| `content_availability` | 565 | 10.3 | 14.9 | Yes |
+| `feature_request` | 179 | 7.3 | **27.9** | Yes |
+| `how_to_question` | 123 | 28.5 | 17.1 | Yes (weakest call) |
+| `other` | 1590 | 23.8 | 11.1 | No |
 
 The split is clean: the three intents marked `auto_handle_allowed=False` are the only ones
 where the brand deflects to DM in roughly 7 out of 10 replies, and they are exactly the
 three that require **account access, money movement, or a policy exception** — you cannot
 answer "why was I charged twice" or "my account was hacked" in public without looking at
-the account. The five `True` intents are answered in-thread 77–94% of the time with a
+the account. The six `True` intents are answered in-thread 71–93% of the time with a
 standard fix (reinstall, ask for OS + app version, link the "Downloads unexpectedly
 removed" article, explain licensing, log the idea).
 
@@ -59,28 +84,29 @@ Per-intent justification:
 
 - **`account_access` — No.** Needs account access by definition. Also the highest-harm
   failure mode: a confident wrong answer to a hacked-account report is worse than silence.
-- **`billing_and_refund` — No.** Money movement. The agent cannot see a charge, issue a
-  refund, or promise one.
+- **`billing_and_refund` — No.** Money movement, and the most deflected intent in the whole
+  corpus (79.4%). The agent cannot see a charge, issue a refund, or promise one.
 - **`subscription_plan` — No.** Student verification, family invites and plan switches are
   account operations, and "can you make an exception for me" is a policy exception. A few
   members of this class are pure how-to ("can we pay a family plan upfront?"), which is the
   cost of the boundary — accepted, because getting a plan change wrong is expensive.
 - **`playback_issue` — Yes.** The brand's standard in-thread fix is real and repeatable:
-  reinstall, check platform/device, check offline mode. 15.8% DM.
+  reinstall, check platform/device, check offline mode. 14.8% DM.
 - **`app_bug` — Yes.** Same: ask for OS + Spotify version, suggest reinstall. No account
   data needed to give the first, correct step.
 - **`library_playlist_issue` — Yes.** The published self-serve answers ("Downloads
   unexpectedly removed", the 3,333-offline-songs-per-device limit, the playlist recovery
-  page) cover most of it. Caveat: at 23.2% this is the highest deflection among the `True`
-  intents — genuinely lost libraries do get pulled into DM. Marked `True` because the
-  standard article is the correct *first* response; the downstream confidence and retrieval
-  thresholds still escalate the cases where no good precedent is retrieved.
-- **`content_availability` — Yes.** The answer is a policy statement, not an account
-  action: licensing varies by region, here's the info page, we'll pass the request on.
-- **`feature_request` — Yes.** Lowest deflection in the whole corpus (5.7%). The standard
-  resolution is "noted, vote on the idea here" — safe to automate, as long as the agent
-  never promises a ship date.
-- **`how_to_question` — Yes, with the least confidence.** 37.2% of these still went to DM,
+  page) cover most of it, and it has the highest resolution-step share of any problem intent
+  (18.7%). Caveat: genuinely lost libraries still get pulled into DM (19.7%), so the
+  downstream confidence and retrieval thresholds are what catch the cases where no good
+  precedent is retrieved.
+- **`content_availability` — Yes.** Lowest deflection of any problem intent (10.3%). The
+  answer is a policy statement, not an account action: licensing varies by region, here's
+  the info page, we'll pass the request on.
+- **`feature_request` — Yes.** Lowest deflection overall (7.3%) and the highest
+  resolution-step share (27.9%). The standard resolution is "noted, vote on the idea here" —
+  safe to automate, as long as the agent never promises a ship date.
+- **`how_to_question` — Yes, with the least confidence.** 28.5% of these still went to DM,
   because a fair number of "how do I…" messages are account operations in disguise ("how do
   I switch my payment to my Starbucks number"). Kept `True` because the majority really are
   answerable from the help centre; the confidence gate is what protects the rest. If the
@@ -93,12 +119,12 @@ Per-intent justification:
 ## How the taxonomy was derived
 
 **Step 1 — clustering.** `scripts/explore_intents.py 12` fits TF-IDF (1–2 grams, `min_df=5`,
-English stop words, sublinear tf) over the 5,001 first-turn messages and KMeans with
-`k=12`, `random_state=42`, printing the top 12 terms and 15 sampled messages per cluster.
-Then 200 random first-turn messages were read by hand (`random_state=1` and `random_state=7`
-— two seeds, so the read is not one lucky draw).
+English stop words, sublinear tf) over the first-turn messages and KMeans with `k=12`,
+`random_state=42`, printing the top 12 terms and 15 sampled messages per cluster. Then 200
+random first-turn messages were read by hand (`random_state=1` and `random_state=7` — two
+seeds, so the read is not one lucky draw).
 
-**Clusters as they came out** (n = first-turn messages):
+**Clusters as they came out** (n = first-turn messages, from the pre-unescape build):
 
 | cluster | n | top terms | what it actually was |
 |---|---|---|---|
@@ -128,7 +154,7 @@ cut on *what is broken and who can fix it*, so the mapping is not one-to-one.
 2. **Clusters 1/2/8 were one "account" blob** and were split three ways by what the reply
    asks for: `account_access` ("DM your email, we'll look backstage"), `billing_and_refund`
    ("DM your username *and* email"), `subscription_plan` ("which university are you at?").
-   Same three-way split of the deflection numbers above confirms it.
+   The three-way split of the deflection numbers above confirms it.
 3. **Cluster 7 was split in half**: broken client → `app_bug`; "please build an Apple Watch
    app" → `feature_request`. They share the word "app" and nothing else; the replies are
    "which OS/version?" vs. "vote on the idea".
@@ -136,10 +162,10 @@ cut on *what is broken and who can fix it*, so the mapping is not one-to-one.
    is the urgency register, not a subject. Those messages land in `other` (or in a real
    intent when the customer adds detail), and `other` is never auto-handled, which is the
    right outcome for a message that says nothing.
-5. **Cluster 0 (n=1543) is most of the 31.3% `other`.** Reading it confirmed it is not a
+5. **Cluster 0 (n=1543) is most of the 32.1% `other`.** Reading it confirmed it is not a
    missed intent: it is praise, jokes, recruitment ("It smell like y'all hiring?"),
    partnership pitches, and content-curation opinions. Nothing there has a support
-   resolution, so a 31% `other` rate is a property of Twitter support traffic, not a gap.
+   resolution, so a 32% `other` rate is a property of Twitter support traffic, not a gap.
 
 **Intents considered and rejected:**
 
@@ -167,9 +193,9 @@ cut on *what is broken and who can fix it*, so the mapping is not one-to-one.
 
 **Why 9 + `other` and not fewer.** Collapsing `billing_and_refund` into `subscription_plan`
 was tried on paper and rejected: a refund request and a family-invite failure escalate for
-different reasons and would read very differently in a reply, and both are large (8.0% and
-10.3%). Collapsing `app_bug` into `playback_issue` was likewise rejected — the brand's
-diagnostic question differs (device/OS vs. reinstall), and merging would produce one 14%
+different reasons and would read very differently in a reply, and both are large (7.5% and
+10.7%). Collapsing `app_bug` into `playback_issue` was likewise rejected — the brand's
+diagnostic question differs (device/OS vs. reinstall), and merging would produce one 14.6%
 intent that the retriever could not serve precedents for cleanly.
 
 ## Known weaknesses
@@ -177,15 +203,19 @@ intent that the retriever could not serve precedents for cleanly.
 - The weak labeller is keyword voting with ties broken by list order, so the three
   escalate-always intents are listed **first** in `INTENTS` deliberately: a message that hits
   both "refund" and "how do i" is labelled `billing_and_refund`, not `how_to_question`.
-- `other` at 31.3% is partly real (cluster 0) and partly labeller recall — messages like
+- Votes count non-overlapping spans rather than keywords, so nested phrases ("double charged"
+  + "charged", "how do i" + "how do") score once. This *lowered* several shares versus the
+  first pass — most visibly `how_to_question`, 3.8% → 2.5% — which means the first pass was
+  overstating intents that happened to have long phrases in their keyword lists.
+- `other` at 32.1% is partly real (cluster 0) and partly labeller recall — messages like
   "I got kicked out of my premium Spotify and it won't let me back in" are clearly
   `account_access` but contain none of its keywords. The LLM classifier is expected to beat
   the labeller here; that gap is the point of the baseline comparison.
-- `how_to_question` is the least separable intent (37% of its brand replies still go to DM)
+- `how_to_question` is the least separable intent (28.5% of its brand replies still go to DM)
   and the most likely candidate to be flipped to `auto_handle_allowed=False` after eval.
-- `definitions_block()` ships only the *first* example per intent (~255 tokens); the second,
-  longer example on each `Intent` is kept for docs and few-shot use and is not paid for on
-  every classify call.
+- `definitions_block()` ships only the *first* example per intent (1,148 chars, ~255 tokens);
+  the second, longer example on each `Intent` is kept for docs and few-shot use and is not
+  paid for on every classify call.
 
 ## Reproducing
 
