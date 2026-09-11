@@ -477,9 +477,9 @@ Results: `docs/judge_agreement.md`, `results/judge_agreement.json`.
   that as automation would reward the agent for producing the same deflection.
 - **What it cost:** Both sides of the ledger, quantified in `results/failures.md`. The DM rule
   flipped six otherwise auto-handleable rows (7, 43, 76, 108, 136, 145) and pushed the golden
-  escalation rate to 48.8%, above the 45.0% share of the escalate-always intents. Three of those six
-  are now missed escalations, including golden 145, where the agent wrote "Please DM us your account
-  email" and set `escalate=False` -- the judge scored that reply 5 on every dimension. Meanwhile
+  escalation rate to 48.8%, above the 45.0% share of the escalate-always intents. Five of those six
+  are now missed escalations (all but 43), including golden 145, where the agent wrote "Please DM us
+  your account email" and set `escalate=False` -- the judge scored that reply 5 on every dimension. Meanwhile
   `other` produces unnecessary escalations in the opposite direction: golden 1, 11, 18 and 116 were
   all filed `other` and escalated, and the judge gave golden 1 a 5. One label is carrying both "I do
   not know" and "a human must look at this", which is why splitting it is item 4 on the

@@ -92,7 +92,8 @@ established.
 | human | agent 3.53 | canned 2.30 | nn 2.20 |
 | judge | agent 3.17 | nn 2.65 | canned 2.30 |
 
-Both put the agent clearly first, by a similar margin. Neither can separate nn from canned: the two
+Both put the agent clearly first, though not by the same distance: the human by 1.23 points over its
+runner-up, the judge by 0.52 over its own. Neither can separate nn from canned: the two
 baselines are 0.10 apart for the human and 0.35 apart for the judge, in opposite orders, on n = 20
 and n = 10. All `parse_ok` values in the joined rows are true, so no clamped parse failure is
 propping up any of these means.
@@ -165,7 +166,8 @@ does not flatter the agent's headline result.
 0.591 [0.372, 0.760] on n=60 are **moderate** agreement on Landis-Koch (substantial starts at 0.61,
 which is inside the interval but above the point estimate), the judge's mean (2.85) is within 0.03
 of the human's (2.88) so there is no global leniency or severity offset, and both scorers put the
-agent on top by a similar margin. That is enough to support the claim the evaluation actually makes
+agent on top (the human by 1.23 points over its runner-up, the judge by 0.52 over its own). That is
+enough to support the claim the evaluation actually makes
 -- the LLM agent beats the retrieval and canned baselines on reply quality. **It is not enough to
 rank the two baselines against each other**, for two independent reasons. First, human and judge
 order nn and canned differently, the gaps are 0.10 and 0.35 points, and n is 20 and 10. Second, the
