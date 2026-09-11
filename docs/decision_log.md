@@ -403,3 +403,124 @@ Results: `docs/judge_agreement.md`, `results/judge_agreement.json`.
   match to the evidence average +1.50, i.e. the judge rewards fidelity to retrieved text over whether
   the customer is helped. That bias runs *against* the agent and *for* the retrieval baseline, so the
   agent's margin is, if anything, understated.
+
+## 10. One LLM call, not three
+
+- **What:** `agent.handle` makes a single structured call that returns intent, confidence, draft
+  reply, escalate flag and reason in one JSON object. Not three calls (classify, then draft, then
+  decide).
+- **Why:** All three tasks read the same context -- the customer message, the intent definitions and
+  the three retrieved exchanges. Splitting them means sending that context three times. A full
+  golden run is 160 agent calls; at three calls each it is 480, plus 360 judge calls, against a free
+  tier capping around 200K tokens per day per model. The evaluation would have taken three sittings
+  instead of one and the reproduction cache would be three times the size for no new information.
+  Drafting also genuinely benefits from knowing the intent, and the model is better placed to keep
+  those consistent inside one completion than a pipeline is at stitching them together.
+- **What it cost:** Two things, and the second shows up in the results. The tasks cannot be ablated
+  independently -- there is no way to ask "how good is the reply given a correct intent?" without a
+  second run. And an intent error becomes a routing error with no intervening check, which is
+  failure mode 2 in `docs/report.md`: four of the nine missed escalations (golden 28, 73, 139, 142)
+  are rows where the model picked an auto-handleable intent and the gate then let its own draft
+  through. A separate classifier would not have been more accurate, but it would have made the
+  failure visible as a classification error rather than a safety one.
+
+## 11. TF-IDF retrieval, not embeddings
+
+- **What:** `retrieve.py` is scikit-learn `TfidfVectorizer` plus cosine similarity over the 8,000
+  corpus pairs, top k = 3. No embedding model, no vector store.
+- **Why:** Groq serves no embedding endpoint, so embeddings would mean either a second provider (a
+  second key for a grader to obtain) or a local sentence-transformer, which drags in torch and turns
+  `make setup` from a 30-second pip install into a multi-gigabyte download. The reproduction budget
+  is 15 minutes on a laptop with no key. TF-IDF fits in about a second and the whole index is a
+  pickle-free rebuild from a committed CSV.
+- **What it cost:** More than expected, and the report says so. The median top retrieval score over
+  the 160 golden rows is 0.319 against a 0.3 threshold, so the scores are compressed right where the
+  gate sits. On 60-character tweets, lexical overlap finds the brand's *tone* and not its *content*:
+  for golden 7 the three retrieved replies are "What's happening exactly?", "Can you try the steps
+  here" and a question about 3G versus WiFi, none of which contain a product fact. That is the
+  proximate cause of failure mode 1 (the agent inventing UI paths, golden 28, 73, 142) and of
+  failure mode 4 (32 of 39 unnecessary escalations fire on `weak_evidence` alone). Embeddings would
+  likely not have fixed it either, because the corpus itself is mostly deflection; the real fix is a
+  different corpus (help-centre articles), which is item 3 on the one-more-week list.
+
+## 12. The rule sandwich: deterministic checks on both sides of the model
+
+- **What:** `rules.pre_check` runs on the raw message before the model sees it
+  (`human_requested`, `safety_legal`, `pii`, `abusive`). `rules.post_check` runs on the parsed
+  output (`low_confidence`, `weak_evidence`, `intent_not_auto_handleable`, `forbidden_promise`,
+  `too_long`). Either side firing forces an escalation, and the reason string is the rule names
+  joined, not model prose.
+- **Why:** A model's opinion about its own confidence is not evidence. The escalation decision is
+  the part of this system that can hurt someone, so it has to be readable, testable and changeable
+  by a person who does not want to re-run an evaluation. Rules are all three. As a side effect the
+  same layer is the "simple" escalation baseline, which costs nothing extra to report.
+- **What it cost:** Both directions are visible in `results/metrics.json`. Alone the rules are not a
+  safety mechanism: `rules_only` catches 2 of 78 true escalations, weighted error 2.375. And in the
+  full system the post-check rules are what caps automation at 32.5%, since all 39 unnecessary
+  escalations are rule hits (32 `weak_evidence`, 4 `intent_not_auto_handleable`, 2 both, 1
+  `forbidden_promise`) rather than the model asking for help. The model's own escalate flag fires on
+  only 20 of the 108 escalations. The rules are doing the work, which is what was wanted, but it
+  means the system's escalation behaviour is mostly a property of two thresholds and one boolean
+  column in the taxonomy, not of the model.
+
+## 13. `other` never auto-handles, and a bare "DM us" reply counts as an escalation
+
+- **What:** Two boundary choices that widen escalation past what the brand itself does.
+  `other` carries `auto_handle_allowed=False` in `intents.py`, alongside the three account/money
+  intents. And rule (b)9 of `data/golden/labeling_guide.md` labels a row `should_escalate=True` when
+  the brand's real reply is a bare request to move to DM with no step, link or explanation in it.
+- **Why:** `other` is the bucket for "the taxonomy does not cover this", which includes artist and
+  royalty matters, creator-platform questions and anything unparseable. A reply the agent is not
+  confident enough to classify is not a reply it should send. The DM rule exists because the golden
+  set has to encode what *should* happen, not what the brand did: when SpotifyCares answers a lost
+  library with "DM us your username", a human is taking the case over, and an evaluation that scored
+  that as automation would reward the agent for producing the same deflection.
+- **What it cost:** Both sides of the ledger, quantified in `results/failures.md`. The DM rule
+  flipped six otherwise auto-handleable rows (7, 43, 76, 108, 136, 145) and pushed the golden
+  escalation rate to 48.8%, above the 45.0% share of the escalate-always intents. Three of those six
+  are now missed escalations, including golden 145, where the agent wrote "Please DM us your account
+  email" and set `escalate=False` -- the judge scored that reply 5 on every dimension. Meanwhile
+  `other` produces unnecessary escalations in the opposite direction: golden 1, 11, 18 and 116 were
+  all filed `other` and escalated, and the judge gave golden 1 a 5. One label is carrying both "I do
+  not know" and "a human must look at this", which is why splitting it is item 4 on the
+  one-more-week list.
+
+## 14. The simple baselines train on weak labels, not golden labels
+
+- **What:** `baselines/intent.py` fits TF-IDF plus logistic regression on the keyword weak labels
+  over the corpus. It never sees a hand label. `baselines/reply.py` returns the nearest neighbour's
+  historical reply verbatim, with no rewriting.
+- **Why:** The golden set is 160 rows and it is the only ground truth in the project. Training any
+  baseline on it, even under cross-validation, means the comparison is no longer a held-out one, and
+  the 40-row dev slice is too small to fit a ten-class classifier on. Weak labels are free and
+  available for all 8,000 corpus rows, so the baseline is trained on data the agent also never used
+  for anything but sampling.
+- **What it cost:** The headline intent comparison is against a handicapped opponent, and
+  `docs/report.md` section 4 says so rather than banking the margin. The weak labeller disagrees
+  with the hand labels on 45.6% of golden rows, so logreg is being asked to reproduce a signal that
+  is itself about 46% noise; its 0.463 accuracy understates what a TF-IDF classifier could do with
+  clean labels. The agent's 0.744 is still clearly ahead, but "28 points above logistic regression"
+  is a softer claim than it sounds. The fix is a nested cross-validation on the 160 golden rows,
+  reported alongside rather than instead of this number, and it costs no API calls.
+
+## 15. Temperature 0 everywhere, and the cache is committed
+
+- **What:** Every call in the pipeline runs at temperature 0 -- the agent, the judge, and the
+  threshold tuning pass. The one exception is deliberate: `scripts/judge_consistency.py` re-scores
+  40 agent replies at 0.7 specifically to measure how much the judge moves. All 602 responses are
+  committed to `data/cache/llm_cache.jsonl`, keyed by a SHA-256 of the exact inputs.
+- **Why:** The cache is the reproduction story. `make reproduce` sets `LLM_OFFLINE=1`, which turns
+  any prompt not already on disk into a `CacheMissError` rather than a network call, so a grader
+  with no API key gets either the exact published numbers or a loud failure. That only means
+  something if the model was asked to be deterministic in the first place; a cache of sampled
+  responses is a record of one lucky draw dressed up as a result. Temperature 0 also removes one
+  free parameter from every comparison in the report, so a difference between the agent and a
+  baseline cannot be sampling noise in the agent.
+- **What it cost:** There is no variance estimate on the agent's own output. Every agent number in
+  `results/` is a single sample, so the error bars in the report come from the 160-row sample size
+  and from the judge study, never from re-running the model. The only measured variance in the whole
+  project is the judge's temperature arm (kappa 0.704 self-agreement), and it covers the judge, not
+  the agent. Committing the cache also means the repository ships 602 responses from one model
+  version on one date: it proves the pipeline is deterministic and proves nothing about
+  `gpt-oss-120b` next month. Re-running live is the only way to find out, and it costs a day of free
+  tier quota.

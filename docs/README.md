@@ -1,14 +1,13 @@
 # Documentation index
 
-Every document in this repository, with one line on what it answers. Items marked *forthcoming*
-are produced by a later step and need the live evaluation run first.
+Every document in this repository, with one line on what it answers.
 
 ## Start here
 
 | Document | What it answers |
 |---|---|
 | [`../README.md`](../README.md) | What this is, how to run it, where every deliverable lives. |
-| [`report.md`](report.md) | *Forthcoming.* The write-up: problem framing, system, results against two baselines per task, top-five failure analysis, what is misleading about the headline number, and what one more week would buy. |
+| [`report.md`](report.md) | The write-up: problem framing, system, results against two baselines per task, top-five failure analysis, what is misleading about the headline number, and what one more week would buy. |
 | [`architecture.md`](architecture.md) | The runtime path and the offline pipeline as diagrams, plus one paragraph per component: responsibility, inputs, outputs, and why it exists. |
 | [`code_walkthrough.md`](code_walkthrough.md) | A table of every file, a reading order for a newcomer, and recipes for adding an intent, adding a rule, swapping the model, changing thresholds, adding a metric, re-running part of the evaluation, re-labelling a golden row, and running offline versus live. |
 
@@ -28,7 +27,7 @@ are produced by a later step and need the live evaluation run first.
 | [`golden_set_notes.md`](golden_set_notes.md) | How the 160 golden and 40 dev rows were sampled and hand-labelled, the label distribution, the ten hardest calls with the ruling on each, and the limitations, including single-labeller provenance. |
 | [`../data/golden/labeling_guide.md`](../data/golden/labeling_guide.md) | The rules the labels were written against, fixed before labelling started: per-intent borderline rulings, the escalation rules, the tie-breaks, and how to treat the brand's own reply. |
 | [`judge_rubric.md`](judge_rubric.md) | The LLM judge's rubric verbatim, how blinding is enforced and tested, why `overall` is the score compared against humans, and the judge biases a reader should discount for. |
-| [`judge_agreement.md`](judge_agreement.md) | *Forthcoming.* Judge versus human agreement on sixty replies: kappa, Spearman, exact and within-one agreement, per-system breakdown, judge self-consistency, concrete disagreements, and a verdict on what the judge can and cannot be trusted to do. |
+| [`judge_agreement.md`](judge_agreement.md) | Judge versus human agreement on sixty replies: kappa, Spearman, exact and within-one agreement, per-system breakdown, judge self-consistency, concrete disagreements, and a verdict on what the judge can and cannot be trusted to do. |
 
 ## Reference
 

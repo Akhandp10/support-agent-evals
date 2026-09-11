@@ -16,7 +16,29 @@ historical pairs.
 
 ## Headline results
 
-<!-- TODO(live-run): paste results/summary.md tables here -->
+n = 160 hand-labelled held-out messages. Tables are `results/summary.md` verbatim; the full
+write-up is [`docs/report.md`](docs/report.md) and the cases behind it are `results/failures.md`.
+
+### Intent
+| system | accuracy | macro-F1 |
+|---|---|---|
+| majority | 0.125 | 0.022 |
+| logreg | 0.463 | 0.463 |
+| agent | 0.744 | 0.685 |
+
+### Escalation (positive = escalate)
+| system | precision | recall | missed-esc rate | unnecessary-esc rate | automation rate | weighted error |
+|---|---|---|---|---|---|---|
+| always | 0.487 | 1.000 | 0.000 | 0.512 | 0.000 | 0.512 |
+| rules_only | 1.000 | 0.026 | 0.475 | 0.000 | 0.988 | 2.375 |
+| agent | 0.639 | 0.885 | 0.056 | 0.244 | 0.325 | 0.525 |
+
+### Reply quality (LLM judge, 1-5)
+| system | n | grounded | correct | tone | actionable | overall | share overall>=4 | parse fail |
+|---|---|---|---|---|---|---|---|---|
+| agent | 160 | 3.24 | 3.27 | 4.51 | 3.33 | 3.07 | 0.46 | 0 |
+| canned | 40 | 2.85 | 2.10 | 3.83 | 2.27 | 2.12 | 0.15 | 0 |
+| nn | 160 | 4.95 | 2.64 | 4.38 | 2.96 | 2.66 | 0.38 | 0 |
 
 On the three tasks the agent leads every baseline on intent (0.744 accuracy vs 0.463 for TF-IDF
 logistic regression) and on judged reply quality (3.07 overall vs 2.66 for nearest-neighbour),
@@ -38,14 +60,15 @@ the dev slice contains no `app_bug` row). The judge model id is verified against
 ```bash
 make setup       # creates .venv and installs the package with its dev extras
 make reproduce   # offline replay of the committed LLM cache; no API key needed
-make test        # 56 tests, all offline, no network calls
+make test        # 58 tests, all offline, no network calls
 make demo MSG="my playlist vanished after the update"   # one message, needs a key
 ```
 
 `make reproduce` sets `LLM_OFFLINE=1`, which makes any prompt that is not already in
 `data/cache/llm_cache.jsonl` raise `CacheMissError` instead of calling out. The run either
-reproduces exactly or fails loudly. <!-- TODO(live-run): confirm and state "make reproduce takes
-≈ N minutes" once the cache exists; the budget is under 15 minutes. -->
+reproduces exactly or fails loudly. It replays all 520 cached responses in **about 5.5 seconds**,
+so the whole check is under a minute after `make setup`, against an assignment budget of 15
+minutes. Its `summary.md` is byte-identical to the committed one.
 
 `make demo` calls the live API, so it needs a key. Everything else in the quickstart is offline.
 
@@ -119,14 +142,14 @@ src/support_agent/
   cli.py                      python -m support_agent.cli demo "message"
   data/                       download.py, build_pairs.py, sample_golden.py
   baselines/                  intent.py, reply.py, escalation.py (trivial + simple, each task)
-  eval/                       metrics.py, judge.py, agreement.py, run.py, tune.py
+  eval/                       metrics.py, judge.py, agreement.py, run.py, tune.py, failures.py
 
 scripts/                      survey_brands.py, explore_intents.py, judge_consistency.py
-tests/                        14 test files, all offline
+tests/                        15 test files, all offline
 data/processed/SpotifyCares/  corpus.csv (8,000 pairs), holdout.csv (23,429 pairs)
 data/golden/                  golden_set.csv (160), dev_set.csv (40), labeling_guide.md
 data/cache/                   llm_cache.jsonl, committed so reproduction needs no key
-results/                      written by make eval / make reproduce
+results/                      written by make eval / make reproduce; failures.md by eval.failures
 docs/                         see docs/README.md for the index
 ```
 
@@ -134,8 +157,8 @@ docs/                         see docs/README.md for the index
 
 `docs/README.md` is the full index. The ones a reviewer usually wants:
 
-- [`docs/report.md`](docs/report.md) *(forthcoming)*: the write-up, with results against
-  baselines, the top five failure modes, and what is misleading about the headline number.
+- [`docs/report.md`](docs/report.md): the write-up, with results against baselines, the top five
+  failure modes, and what is misleading about the headline number.
 - [`docs/architecture.md`](docs/architecture.md): both diagrams and one paragraph per component.
 - [`docs/code_walkthrough.md`](docs/code_walkthrough.md): every file, a reading order, and "how to
   change X" recipes.
@@ -145,8 +168,8 @@ docs/                         see docs/README.md for the index
 - [`docs/golden_set_notes.md`](docs/golden_set_notes.md): sampling, labelling, distribution,
   hardest calls, limitations.
 - [`docs/judge_rubric.md`](docs/judge_rubric.md): the rubric, the blinding, the known biases.
-- [`docs/judge_agreement.md`](docs/judge_agreement.md) *(forthcoming)*: judge versus human
-  agreement and the verdict on trusting the judge.
+- [`docs/judge_agreement.md`](docs/judge_agreement.md): judge versus human agreement and the
+  verdict on trusting the judge.
 - [`docs/interview_prep.md`](docs/interview_prep.md): thirty questions with the file that backs
   each answer.
 - [`docs/citations.md`](docs/citations.md): dataset, models, libraries, papers, AI assistance.
@@ -160,12 +183,12 @@ docs/                         see docs/README.md for the index
 | A note on how it was sampled and labelled | `docs/golden_set_notes.md`, with the rules in `data/golden/labeling_guide.md` and the sampler in `src/support_agent/data/sample_golden.py` |
 | Evaluation harness with automated metrics | `src/support_agent/eval/run.py` and `src/support_agent/eval/metrics.py`; output in `results/summary.md`, `results/metrics.json`, `results/intent_confusion.md` |
 | LLM-as-judge with a rubric | `src/support_agent/eval/judge.py`, documented in `docs/judge_rubric.md`; scores in `results/judge_scores.csv` |
-| Judge-versus-human agreement evidence | `src/support_agent/eval/agreement.py` and `scripts/judge_consistency.py`; write-up in `docs/judge_agreement.md` *(forthcoming)* |
+| Judge-versus-human agreement evidence | `src/support_agent/eval/agreement.py` and `scripts/judge_consistency.py`; write-up in `docs/judge_agreement.md` |
 | Two baselines per task | `src/support_agent/baselines/intent.py`, `reply.py`, `escalation.py`: trivial and simple for intent, reply and escalation |
-| Report, at most 6 pages | `docs/report.md` *(forthcoming)* |
-| Problem framing | `docs/report.md` section 1 *(forthcoming)*; the constraints it follows from are in `docs/superpowers/specs/2026-09-11-support-agent-design.md` |
-| Results against the baselines | `docs/report.md` section 4 *(forthcoming)*, from `results/summary.md` |
-| Top-five failure analysis | `docs/report.md` section 6 *(forthcoming)*, from `results/failures.md` |
-| "What is misleading about my headline number" | `docs/report.md` section 7 *(forthcoming)* |
-| What one more week would buy | `docs/report.md` section 8 *(forthcoming)* |
-| Decision log of 10-15 non-obvious decisions | `docs/decision_log.md` |
+| Report, at most 6 pages | `docs/report.md` |
+| Problem framing | `docs/report.md` section 1; the constraints it follows from are in `docs/superpowers/specs/2026-09-11-support-agent-design.md` |
+| Results against the baselines | `docs/report.md` section 4, from `results/summary.md` |
+| Top-five failure analysis | `docs/report.md` section 6, from `results/failures.md` (regenerate with `python -m support_agent.eval.failures`) |
+| "What is misleading about my headline number" | `docs/report.md` section 7 |
+| What one more week would buy | `docs/report.md` section 8 |
+| Decision log of 10-15 non-obvious decisions | `docs/decision_log.md`, 15 entries |
