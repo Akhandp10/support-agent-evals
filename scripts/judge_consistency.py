@@ -15,20 +15,29 @@ from support_agent.eval.agreement import agreement_report
 from support_agent.eval.judge import ReplyJudge
 from support_agent.llm import DailyLimitError, LLMClient
 
+CONSTANT_NOTE = ("kappa_quadratic is undefined (reported as 0.0, the conservative reading) when "
+                 "overall_t0 or overall_t07 has a single distinct value -- a likely outcome for a "
+                 "self-consistent judge on a small, easy sample. Read exact_agreement and within_one instead.")
+
 
 def main() -> None:
+    pred_path = config.RESULTS_DIR / "predictions.csv"
+    if not pred_path.exists():
+        print(f"{pred_path} not found; run `python -m support_agent.eval.run` first.", file=sys.stderr)
+        sys.exit(1)
     golden = pd.read_csv(config.GOLDEN_DIR / "golden_set.csv")
-    preds = pd.read_csv(config.RESULTS_DIR / "predictions.csv")
+    preds = pd.read_csv(pred_path)
     merged = preds.merge(golden[["golden_id", "reference_reply"]], on="golden_id").head(40)
 
     llm = LLMClient()
     judge = ReplyJudge(llm)
     rows = []
     for _, r in merged.iterrows():
-        ev = [e for e in str(r.agent_evidence).split(" || ") if e]
+        ev = [] if pd.isna(r.agent_evidence) else [e for e in str(r.agent_evidence).split(" || ") if e]
+        reply = "" if pd.isna(r.agent_reply) else str(r.agent_reply)
         try:
-            s0 = judge.score(r.customer_text, r.reference_reply, ev, str(r.agent_reply), temperature=0.0)
-            s07 = judge.score(r.customer_text, r.reference_reply, ev, str(r.agent_reply), temperature=0.7)
+            s0 = judge.score(r.customer_text, r.reference_reply, ev, reply, temperature=0.0)
+            s07 = judge.score(r.customer_text, r.reference_reply, ev, reply, temperature=0.7)
         except DailyLimitError as e:
             print(f"\nDaily cap hit after {len(rows)} rows: {e}\nRe-run later; cached rows are kept.", file=sys.stderr)
             break
@@ -36,11 +45,20 @@ def main() -> None:
         print(f"\r  judge_consistency {len(rows)}/{len(merged)}", end="", file=sys.stderr)
     print(file=sys.stderr)
 
+    if not rows:
+        print("Daily cap hit before any row was scored; nothing written. Re-run later.", file=sys.stderr)
+        sys.exit(1)
+
     out = pd.DataFrame(rows)
     config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     out.to_csv(config.RESULTS_DIR / "judge_consistency.csv", index=False)
 
     report = agreement_report(list(out.overall_t0), list(out.overall_t07))
+    constant_t0 = out.overall_t0.nunique() <= 1
+    constant_t07 = out.overall_t07.nunique() <= 1
+    report["constant_t0"] = bool(constant_t0)
+    report["constant_t07"] = bool(constant_t07)
+    report["note"] = CONSTANT_NOTE if (constant_t0 or constant_t07) else ""
     (config.RESULTS_DIR / "judge_consistency.json").write_text(json.dumps(report, indent=2))
     print(json.dumps(report, indent=2))
 

@@ -28,10 +28,11 @@ def _predict(golden: pd.DataFrame, corpus: pd.DataFrame, llm: LLMClient, agent_k
     maj = MajorityIntent().fit(list(first.customer_text.map(intents.weak_label)))
     try:
         lr = TfidfLogRegIntent().fit_weak(list(first.customer_text))
-    except ValueError:
+    except ValueError as e:
         # Degenerate corpus (too few rows or a single weak-label class, e.g. in unit tests):
         # TfidfVectorizer(min_df=2) or LogisticRegression can't fit. Never happens on the real
         # ~8000-row corpus; fall back to the majority baseline, which has the same .predict() shape.
+        print(f"logreg baseline fell back to majority: fit_weak failed on a {len(first)}-row corpus ({e})", file=sys.stderr)
         lr = maj
     nn, canned = NearestNeighbourReply(retriever), CannedReply()
     always, rules_only = AlwaysEscalate(), RulesOnlyEscalation()

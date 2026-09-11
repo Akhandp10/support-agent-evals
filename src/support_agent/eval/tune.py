@@ -12,7 +12,7 @@ import pandas as pd
 from support_agent import config, rules
 from support_agent.agent import SupportAgent
 from support_agent.eval.metrics import escalation_metrics
-from support_agent.llm import LLMClient
+from support_agent.llm import DailyLimitError, LLMClient
 from support_agent.retrieve import Retriever
 
 
@@ -20,7 +20,13 @@ def tune_thresholds(dev_path: Path, llm: LLMClient | None = None) -> dict:
     dev = pd.read_csv(dev_path)
     agent = SupportAgent(llm or LLMClient(), Retriever.from_csv(config.brand_dir() / "corpus.csv"),
                          conf_threshold=0.0, retr_threshold=0.0)
-    decisions = [agent.handle(t) for t in dev.customer_text]
+    decisions = []
+    for t in dev.customer_text:
+        try:
+            decisions.append(agent.handle(t))
+        except DailyLimitError as e:
+            print(f"\nDaily cap hit after {len(decisions)} rows: {e}\nRe-run later; cached rows are kept.", file=sys.stderr)
+            sys.exit(1)
     y = [bool(v) for v in dev.should_escalate]
     best = None
     for c, r in itertools.product([0.0, 0.5, 0.6, 0.7, 0.8, 0.9], [0.0, 0.05, 0.1, 0.15, 0.2, 0.3]):
