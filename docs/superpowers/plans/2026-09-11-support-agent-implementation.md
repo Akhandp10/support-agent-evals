@@ -2230,5 +2230,5 @@ rm -rf /tmp/hiver_repro && git clone -q . /tmp/hiver_repro && cd /tmp/hiver_repr
 ```
 Expected: reproduce finishes in < 15 min with zero cache misses; all tests pass; `results/summary.md` in the clone matches the committed one (`diff`).
 - [ ] **Step 3:** Check the report length (`wc -w docs/report.md` ≤ ~3,000) and that every assignment deliverable maps to a path in the README checklist.
-- [ ] **Step 4:** Confirm no secrets: `git grep -i "gsk_"` returns nothing; `.env` is untracked.
+- [ ] **Step 4:** Confirm no secrets: a repo-wide grep for the Groq API key prefix returns nothing; `.env` is untracked.
 - [ ] **Step 5:** Final commit if anything changed: `git commit -am "chore: final verification fixes"`.

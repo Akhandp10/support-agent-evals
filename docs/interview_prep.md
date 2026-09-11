@@ -159,13 +159,14 @@ lowercases the built prompt and asserts that none of `baseline`, `llm`, `gpt`, `
 `canned`, `system a` or `system b` appear anywhere in it.
 
 **23. How do you know the judge is any good?**
-Two pieces of evidence, both forthcoming with the live run. `docs/judge_agreement.md` will carry
-quadratic-weighted kappa, Spearman rho, and exact and within-one agreement between the judge's
-`overall` and sixty human-scored replies, computed by `eval/agreement.py`. `scripts/judge_consistency.py`
-re-scores forty replies at temperature 0.0 and 0.7 and reports how much the judge moves when
-nothing changed but sampling. The honest expected verdict is that an LLM judge is usable for
-ranking systems and not for scoring individual replies. Known biases, including length preference,
-self-preference and reference anchoring, are listed in `docs/judge_rubric.md` section 4.
+Two pieces of evidence, both in `docs/judge_agreement.md`. Quadratic-weighted kappa between the
+judge's `overall` and sixty human-scored replies is 0.561 [0.350, 0.711], Spearman 0.591 [0.372,
+0.760], computed by `eval/agreement.py`. `scripts/judge_consistency.py` re-scores forty replies at
+temperature 0.0 and 0.7 and finds self-agreement kappa 0.704. The verdict came out as expected: the
+judge is usable for ranking systems (exact agreement 0.38) and not for scoring individual replies.
+Known biases, including length preference, self-preference and reference anchoring, are listed in
+`docs/judge_rubric.md` section 4; reference anchoring shows up concretely in the five disagreements
+walked through in `docs/judge_agreement.md`.
 
 **24. Why quadratic-weighted kappa rather than accuracy?**
 Because a 4-versus-5 disagreement on a 1-5 rubric is nearly agreement and a 1-versus-5 is a
