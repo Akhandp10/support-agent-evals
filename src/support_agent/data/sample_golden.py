@@ -20,8 +20,11 @@ def stratified_sample(holdout: pd.DataFrame, n: int, min_per_stratum: int, seed:
     for _, grp in pool.groupby("weak_label"):
         parts.append(grp.sample(min(min_per_stratum, len(grp)), random_state=seed))
     base = pd.concat(parts) if parts else pool.iloc[0:0]
+    if len(base) > n:
+        n_strata = pool.weak_label.nunique()
+        raise ValueError(f"min_per_stratum={min_per_stratum} across {n_strata} strata needs {len(base)} rows but n={n}")
     rest = pool.drop(base.index)
-    fill = rest.sample(max(0, n - len(base)), random_state=seed)
+    fill = rest.sample(min(max(0, n - len(base)), len(rest)), random_state=seed)
     out = pd.concat([base, fill]).sample(frac=1, random_state=seed).head(n).reset_index(drop=True)
     return out
 
