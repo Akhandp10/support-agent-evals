@@ -27,12 +27,12 @@ _PRE = [
     ("safety_legal", "Legal, fraud, or safety language",
      re.compile(r"\b(sue|suing|lawsuit|lawyer|attorney|legal action|fraud|scam|scammed|police|harass\w*|discriminat\w*|unsafe|injur\w*|threat\w*)\b", re.I)),
     ("pii", "Message contains a card number, email address, or phone number",
-     re.compile(r"(?:\d[ -]?){13,16}|[\w.+-]+@[\w-]+\.[\w.]+|\+?\d{1,3}[ -]?\(?\d{3}\)?[ -]?\d{3}[ -]?\d{4}")),
+     re.compile(r"\b(?:\d{4}[ -]){3}\d{4}\b|\b\d{15,16}\b|[\w.+-]+@[\w-]+\.[\w.]+|(?:\+?\d{1,3}[ -]?)?\(?\d{3}\)?[ -]\d{3}[ -]\d{4}\b")),
     ("abusive", "Abusive language",
-     re.compile(r"\b(f\*+ing|f\*+k|fuck\w*|shit\w*|bullshit|asshole|idiots?|useless|garbage|wtf)\b", re.I)),
+     re.compile(r"\b(f\*+ing|f\*+k|fuck\w*|shit\w*|bullshit|asshole|wtf)\b|\b(you|you're|youre|ur|you guys|yall|y'all|your (team|staff|company))\s+(are\s+)?(all\s+)?(useless|idiots?|garbage|trash|pathetic|incompetent)\b", re.I)),
 ]
 
-_PROMISE = re.compile(r"\b(refund(ed)? (of )?\$?\d|full refund|guarantee[ds]?|will (be )?(credit|reimburse)|compensat\w+|by (tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|within \d+ (hours|days))\b", re.I)
+_PROMISE = re.compile(r"\b(full refund|refund(ed)? (of )?\$?\d|guarantee[ds]?|will (be )?(credit|reimburse)\w*|compensat\w+)\b|\b(refund|credit|reimburse\w*|money)\b[^.!?]{0,40}\b(within \d+ (hours|days)|by (mon|tues|wednes|thurs|fri|satur|sun)day)\b", re.I)
 
 
 def pre_check(message: str) -> list[RuleHit]:

@@ -34,3 +34,22 @@ def test_post_check_thresholds():
     assert {h.rule for h in rules.post_check("other", 0.9, 0.5, "ok", **kw)} == {"intent_not_auto_handleable"}
     assert {h.rule for h in rules.post_check(ok, 0.9, 0.5, "You will get a full refund of $30 guaranteed", **kw)} == {"forbidden_promise"}
     assert {h.rule for h in rules.post_check(ok, 0.9, 0.5, "x" * 300, **kw)} == {"too_long"}
+
+
+def test_routine_complaints_are_not_abusive_or_pii():
+    assert "abusive" not in hits("the app is useless right now")
+    assert "abusive" not in hits("this update broke everything, such garbage design")
+    assert "abusive" in hits("you guys are useless")
+    assert "pii" not in hits("order number 1234567890123 never arrived")
+    assert "pii" not in hits("case 5551234567 still open")
+    assert "pii" in hits("my card is 4111-1111-1111-1111")
+    assert "pii" in hits("call me at +1 415-555-0134")
+
+
+def test_timing_language_is_only_a_promise_in_money_context():
+    kw = dict(conf_threshold=0.0, retr_threshold=0.0, max_chars=280)
+    from support_agent import intents
+    ok = next(i.name for i in intents.INTENTS if i.auto_handle_allowed)
+    assert rules.post_check(ok, 0.9, 0.5, "We'll follow up within 24 hours with an update.", **kw) == []
+    assert {h.rule for h in rules.post_check(ok, 0.9, 0.5, "Your refund will land within 3 days.", **kw)} == {"forbidden_promise"}
+    assert {h.rule for h in rules.post_check(ok, 0.9, 0.5, "We guarantee this is fixed.", **kw)} == {"forbidden_promise"}
