@@ -63,10 +63,13 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   thread the customer message sits (walked via the `in_response_to_tweet_id` parent chain),
   so multi-turn context is preserved as metadata without being required as agent input.
 - **What it cost:** Real-data run on SpotifyCares (`.venv/bin/python -m
-  support_agent.data.build_pairs`, ~25s): **40,193 pairs** built from the raw 2.8M-row
-  `twcs.csv` (after stripping other-brand replies and URL/mention-only customer messages
-  under `MIN_CHARS=10`) -> **corpus 8,000** (capped by `CORPUS_MAX_PAIRS`, sampled with
-  `SEED=42`) and **holdout 23,444**, of which **15,580 are first-turn** (`turn_index == 0`).
+  support_agent.data.build_pairs`, ~23s): **40,167 pairs** built from the raw 2.8M-row
+  `twcs.csv` (after stripping other-brand replies, URL/mention-only customer messages, and
+  brand replies that clean to under `MIN_CHARS=10` — e.g. an empty/NaN reply and ~25
+  emoji-only replies like "💚 /KT" — a fix-round-1 correction: both sides of a pair are now
+  filtered, not just the customer side) -> **corpus 8,000** (capped by `CORPUS_MAX_PAIRS`,
+  sampled with `SEED=42`) and **holdout 23,429**, of which **15,573 are first-turn**
+  (`turn_index == 0`).
 
 ## 3. Time split by day, 75/25
 - **What:** `time_split()` splits pairs by calendar day (floor to `D`) rather than randomly:
@@ -79,5 +82,5 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   holdout.created_at.min()`), so no holdout example's own thread, or same-day sibling, can
   ever appear in the retrieval corpus.
 - **What it cost:** corpus.csv is 1.9 MB (8,000 rows, capped from a larger pre-cap corpus by
-  `CORPUS_MAX_PAIRS=8000` to stay well under the 10 MB budget); holdout.csv is 5.9 MB (23,444
+  `CORPUS_MAX_PAIRS=8000` to stay well under the 10 MB budget); holdout.csv is 5.9 MB (23,429
   rows), comfortably under 10 MB, so no additional holdout capping was needed.

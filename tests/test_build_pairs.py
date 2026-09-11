@@ -30,6 +30,12 @@ def test_build_pairs_excludes_other_brands_and_url_only_messages():
     assert len(pairs) == 3
 
 
+def test_build_pairs_excludes_emoji_only_brand_reply():
+    pairs = build_pairs(load_raw(FIXTURE), "SpotifyCares")
+    assert 11 not in set(pairs.customer_tweet_id)  # brand reply cleans to "💚" (< 10 chars)
+    assert len(pairs) == 3
+
+
 def test_time_split_is_by_day_and_ordered():
     pairs = build_pairs(load_raw(FIXTURE), "SpotifyCares")
     corpus, holdout = time_split(pairs, frac=0.5)

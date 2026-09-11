@@ -9,3 +9,5 @@ tweet_id,author_id,inbound,created_at,text,response_tweet_id,in_response_to_twee
 8,AppleSupport,False,Wed Nov 01 10:05:00 +0000 2017,@115714 Let's look into this.,,7
 9,115715,True,Thu Nov 02 10:00:00 +0000 2017,@SpotifyCares https://t.co/onlyurl,10,
 10,SpotifyCares,False,Thu Nov 02 10:05:00 +0000 2017,@115715 Can you tell us more?,,9
+11,115716,True,Thu Nov 02 11:00:00 +0000 2017,@SpotifyCares app keeps crashing on startup,12,
+12,SpotifyCares,False,Thu Nov 02 11:00:00 +0000 2017,@115716 💚 /KT,,11

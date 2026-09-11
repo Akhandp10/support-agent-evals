@@ -2,6 +2,11 @@
 
 Why pairs and not full threads: the agent answers a single incoming message, and the
 brand's *first* reply to that message is the closest thing to a ground-truth resolution.
+
+Both sides of a pair are filtered by MIN_CHARS after cleaning: a customer message that is
+only a mention/URL carries no signal, and a brand reply that cleans to under MIN_CHARS
+(an empty/NaN reply, or an emoji-only reply like "💚 /KT") is not a usable resolution to
+learn or retrieve from.
 """
 from __future__ import annotations
 
@@ -58,10 +63,13 @@ def build_pairs(df: pd.DataFrame, brand: str) -> pd.DataFrame:
         ctext = clean_text(text_of.get(cust_id, ""))
         if len(ctext) < MIN_CHARS:
             continue
+        reply = clean_text(r.text)
+        if len(reply) < MIN_CHARS:
+            continue
         turn, root = _turn_index(cust_id, parent_of, inbound)
         seen.add(cust_id)
         rows.append({"thread_id": root, "turn_index": turn, "customer_tweet_id": cust_id,
-                     "customer_text": ctext, "brand_reply": clean_text(r.text),
+                     "customer_text": ctext, "brand_reply": reply,
                      "created_at": ts_of.get(cust_id, r.created_at)})
     out = pd.DataFrame(rows).sort_values("created_at").reset_index(drop=True)
     out.insert(0, "pair_id", range(len(out)))
