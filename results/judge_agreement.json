@@ -7,7 +7,15 @@
     "within_one": 0.7833333333333333,
     "human_mean": 2.883,
     "judge_mean": 2.85,
-    "judge_minus_human_mean": -0.033
+    "judge_minus_human_mean": -0.033,
+    "kappa_ci95": [
+      0.35,
+      0.711
+    ],
+    "spearman_ci95": [
+      0.372,
+      0.76
+    ]
   },
   "per_system": {
     "agent": {
@@ -18,7 +26,15 @@
       "within_one": 0.8,
       "human_mean": 3.533,
       "judge_mean": 3.167,
-      "judge_minus_human_mean": -0.367
+      "judge_minus_human_mean": -0.367,
+      "kappa_ci95": [
+        0.339,
+        0.745
+      ],
+      "spearman_ci95": [
+        0.411,
+        0.845
+      ]
     },
     "nn": {
       "n": 20,
@@ -28,7 +44,15 @@
       "within_one": 0.75,
       "human_mean": 2.2,
       "judge_mean": 2.65,
-      "judge_minus_human_mean": 0.45
+      "judge_minus_human_mean": 0.45,
+      "kappa_ci95": [
+        0.137,
+        0.751
+      ],
+      "spearman_ci95": [
+        0.199,
+        0.824
+      ]
     },
     "canned": {
       "n": 10,
@@ -38,7 +62,15 @@
       "within_one": 0.8,
       "human_mean": 2.3,
       "judge_mean": 2.3,
-      "judge_minus_human_mean": 0.0
+      "judge_minus_human_mean": 0.0,
+      "kappa_ci95": [
+        -0.182,
+        0.623
+      ],
+      "spearman_ci95": [
+        -0.325,
+        0.861
+      ]
     }
   },
   "self_consistency": {
@@ -64,5 +96,6 @@
     }
   },
   "judge_parse_ok": true,
-  "kappa_caveat": "Per-system kappa is computed on n=30/20/10 and is unstable at those sizes; the canned slice in particular has almost no score variance, which deflates kappa mechanically. Use the overall row for the headline number."
+  "kappa_caveat": "Per-system kappa is computed on n=30/20/10 and is unstable at those sizes; the canned slice in particular has almost no score variance, which deflates kappa mechanically. Use the overall row for the headline number.",
+  "bootstrap_note": "kappa_ci95 and spearman_ci95 are seeded percentile bootstrap intervals (config.SEED, 2000 resamples of the scored pairs, 2.5th/97.5th percentile). A resample in which either score vector comes out constant has an undefined kappa; agreement.weighted_kappa returns 0.0 there, the conservative reading, so such resamples pull the lower bound down rather than being dropped."
 }

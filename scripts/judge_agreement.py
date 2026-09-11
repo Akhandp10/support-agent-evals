@@ -6,25 +6,50 @@ runs `agreement.agreement_report` overall and per system, copies in the temperat
 figures from `results/judge_consistency.json`, writes `results/judge_agreement.json`, and prints a
 markdown table plus the largest disagreements (which is what `docs/judge_agreement.md` quotes).
 
-Per-system kappa is reported because it is asked for, not because it is reliable: at n=30/20/10 the
-confidence interval on a quadratic-weighted kappa is wide enough to swallow most of the range, and
-on the canned slice the human scores are nearly constant, which deflates kappa mechanically
-(`weighted_kappa` returns 0.0 outright for a constant vector). Read the overall row.
+Every kappa and Spearman also gets a seeded percentile bootstrap 95% interval, because the point
+estimates alone invite over-reading. Per-system kappa is reported because it is asked for, not
+because it is reliable: the measured intervals are [0.339, 0.745] for agent, [0.137, 0.751] for nn
+and [-0.182, 0.623] for canned, and on the canned slice the scores are nearly constant, which
+deflates kappa mechanically (`weighted_kappa` returns 0.0 outright for a constant vector). Read the
+overall row.
 """
 from __future__ import annotations
 
 import json
 import sys
 
+import numpy as np
 import pandas as pd
 
 from support_agent import config
-from support_agent.eval.agreement import agreement_report
+from support_agent.eval.agreement import agreement_report, spearman, weighted_kappa
 
 SYSTEMS = ["agent", "nn", "canned"]
+BOOTSTRAP_RESAMPLES = 2000
 KAPPA_CAVEAT = ("Per-system kappa is computed on n=30/20/10 and is unstable at those sizes; the "
                 "canned slice in particular has almost no score variance, which deflates kappa "
                 "mechanically. Use the overall row for the headline number.")
+BOOTSTRAP_NOTE = (f"kappa_ci95 and spearman_ci95 are seeded percentile bootstrap intervals "
+                  f"(config.SEED, {BOOTSTRAP_RESAMPLES} resamples of the scored pairs, 2.5th/97.5th "
+                  "percentile). A resample in which either score vector comes out constant has an "
+                  "undefined kappa; agreement.weighted_kappa returns 0.0 there, the conservative "
+                  "reading, so such resamples pull the lower bound down rather than being dropped.")
+
+
+def bootstrap_ci(human: list[int], judge: list[int], seed: int = config.SEED) -> dict[str, list[float]]:
+    """Percentile bootstrap over the (human, judge) pairs. A fresh generator per call keeps each
+    slice's interval reproducible on its own, independent of the order slices are computed in."""
+    rng = np.random.default_rng(seed)
+    h, j = np.array(human), np.array(judge)
+    kappas, rhos = [], []
+    for _ in range(BOOTSTRAP_RESAMPLES):
+        idx = rng.integers(0, len(h), size=len(h))
+        kappas.append(weighted_kappa(list(h[idx]), list(j[idx])))
+        rhos.append(spearman(list(h[idx]), list(j[idx])))
+    return {
+        "kappa_ci95": [round(float(np.percentile(kappas, 2.5)), 3), round(float(np.percentile(kappas, 97.5)), 3)],
+        "spearman_ci95": [round(float(np.percentile(rhos, 2.5)), 3), round(float(np.percentile(rhos, 97.5)), 3)],
+    }
 
 
 def load() -> pd.DataFrame:
@@ -46,15 +71,20 @@ def report_for(df: pd.DataFrame) -> dict:
     rep["human_mean"] = round(float(df.human_overall.mean()), 3)
     rep["judge_mean"] = round(float(df.judge_overall.mean()), 3)
     rep["judge_minus_human_mean"] = round(float(df.delta.mean()), 3)
+    rep.update(bootstrap_ci(list(df.human_overall), list(df.judge_overall)))
     return rep
 
 
 def markdown_table(overall: dict, per_system: dict[str, dict]) -> str:
-    head = "| slice | n | kappa (quadratic) | Spearman | exact | within 1 | human mean | judge mean | judge - human |"
-    sep = "|---|---:|---:|---:|---:|---:|---:|---:|---:|"
+    head = ("| slice | n | kappa (quadratic) | kappa 95% CI | Spearman | Spearman 95% CI | exact | "
+            "within 1 | human mean | judge mean | judge - human |")
+    sep = "|---|---:|---:|:---:|---:|:---:|---:|---:|---:|---:|---:|"
     rows = [head, sep]
     for name, rep in [("overall", overall)] + [(s, per_system[s]) for s in SYSTEMS]:
-        rows.append(f"| {name} | {rep['n']} | {rep['kappa_quadratic']:.3f} | {rep['spearman']:.3f} | "
+        kl, kh = rep["kappa_ci95"]
+        sl, sh = rep["spearman_ci95"]
+        rows.append(f"| {name} | {rep['n']} | {rep['kappa_quadratic']:.3f} | [{kl:.3f}, {kh:.3f}] | "
+                    f"{rep['spearman']:.3f} | [{sl:.3f}, {sh:.3f}] | "
                     f"{rep['exact_agreement']:.2f} | {rep['within_one']:.2f} | {rep['human_mean']:.2f} | "
                     f"{rep['judge_mean']:.2f} | {rep['judge_minus_human_mean']:+.2f} |")
     return "\n".join(rows)
@@ -83,6 +113,7 @@ def main() -> None:
         },
         "judge_parse_ok": bool(df.parse_ok.all()),
         "kappa_caveat": KAPPA_CAVEAT,
+        "bootstrap_note": BOOTSTRAP_NOTE,
     }
     (config.RESULTS_DIR / "judge_agreement.json").write_text(json.dumps(out, indent=2))
 

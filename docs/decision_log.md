@@ -380,12 +380,21 @@ Results: `docs/judge_agreement.md`, `results/judge_agreement.json`.
   50 agent/nn rows were untouched by this. The sampler now reads the judge file's
   `(golden_id, system)` key columns via `usecols` so the constraint is enforced up front without a
   score ever reaching the sheet.
-- **What the numbers licence.** kappa 0.561 / Spearman 0.591 / within-one 0.78 on n=60, with judge and
-  human means 0.03 apart and both ranking the agent first, licences **"the judge can rank systems"**
-  -- specifically, that the agent beats the baselines. It does **not** licence ranking nn against
-  canned (the two scorers order them differently, on gaps of 0.10 and 0.35 points), and with exact
-  agreement at 0.38 and 13 of 60 rows differing by >= 2 points it does **not** licence citing a judge
-  score for an individual reply or using the judge as a production gate.
+- **What the numbers licence.** kappa 0.561 (95% CI [0.350, 0.711]) / Spearman 0.591 ([0.372, 0.760])
+  / within-one 0.78 on n=60, with judge and human means 0.03 apart and both ranking the agent first,
+  licences **"the judge can rank systems"** -- specifically, that the agent beats the baselines. The
+  intervals are seeded percentile bootstraps (`config.SEED`, 2,000 resamples) added in
+  `scripts/judge_agreement.py`; they exclude zero, so the agreement is real, but 0.561 is only
+  **moderate** on Landis-Koch (substantial starts at 0.61) and the interval is wide enough that no
+  claim resting on a kappa threshold is supportable. It does **not** licence ranking nn against
+  canned -- the two scorers order them differently on gaps of 0.10 and 0.35 points, and the canned
+  slice is confined to golden ids 0-39, which are not representative of the golden set (35% vs 15%
+  content_availability, no playback_issue or how_to_question), so its mean describes
+  canned-on-those-rows rather than canned overall. With exact agreement at 0.38 and 13 of 60 rows
+  differing by >= 2 points it does **not** licence citing a judge score for an individual reply or
+  using the judge as a production gate. The self-consistency ceiling of 0.704 was measured on 40
+  **agent** replies, so the like-for-like comparison is the agent-slice kappa 0.571 ([0.339, 0.745]),
+  whose interval overlaps it heavily.
 - **What it does not settle.** The scorer was an AI assistant applying the written rubric, not a
   second human, so there is no human-human baseline and no way to rule out correlated error between
   scorer and judge -- both are LLMs and can be wrong in the same direction, which this study would

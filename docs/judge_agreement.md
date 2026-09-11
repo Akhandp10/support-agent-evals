@@ -50,24 +50,40 @@ unchanged.
 
 ## Results
 
-| slice | n | kappa (quadratic) | Spearman | exact | within 1 | human mean | judge mean | judge - human |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| overall | 60 | 0.561 | 0.591 | 0.38 | 0.78 | 2.88 | 2.85 | -0.03 |
-| agent | 30 | 0.571 | 0.675 | 0.43 | 0.80 | 3.53 | 3.17 | -0.37 |
-| nn | 20 | 0.485 | 0.583 | 0.30 | 0.75 | 2.20 | 2.65 | +0.45 |
-| canned | 10 | 0.155 | 0.274 | 0.40 | 0.80 | 2.30 | 2.30 | +0.00 |
+| slice | n | kappa (quadratic) | kappa 95% CI | Spearman | Spearman 95% CI | exact | within 1 | human mean | judge mean | judge - human |
+|---|---:|---:|:---:|---:|:---:|---:|---:|---:|---:|---:|
+| overall | 60 | 0.561 | [0.350, 0.711] | 0.591 | [0.372, 0.760] | 0.38 | 0.78 | 2.88 | 2.85 | -0.03 |
+| agent | 30 | 0.571 | [0.339, 0.745] | 0.675 | [0.411, 0.845] | 0.43 | 0.80 | 3.53 | 3.17 | -0.37 |
+| nn | 20 | 0.485 | [0.137, 0.751] | 0.583 | [0.199, 0.824] | 0.30 | 0.75 | 2.20 | 2.65 | +0.45 |
+| canned | 10 | 0.155 | [-0.182, 0.623] | 0.274 | [-0.325, 0.861] | 0.40 | 0.80 | 2.30 | 2.30 | +0.00 |
 
-**Per-system kappa is not to be read as a measurement.** At n = 30/20/10 the confidence interval on
-a quadratic-weighted kappa covers most of its range, and the canned slice has almost no score
-variance on either side (human scores are 2s and 3s), which deflates kappa arithmetically -- 0.155
-there says "this slice is too small and too flat to measure", not "the judge is random on canned
-replies". The `overall` row is the number worth quoting.
+Intervals are seeded percentile bootstraps (`config.SEED`, 2,000 resamples of the scored pairs,
+2.5th/97.5th percentile), computed in `scripts/judge_agreement.py` and stored as `kappa_ci95` /
+`spearman_ci95` in `results/judge_agreement.json`. Resamples whose score vector comes out constant
+have an undefined kappa; `agreement.weighted_kappa` returns 0.0 there, so they pull the lower bound
+down rather than being quietly dropped -- the conservative direction.
+
+**The headline interval is wide: kappa 0.561 [0.350, 0.711] on n=60.** It excludes zero, so the
+agreement is real, but it spans from "fair" to "substantial" on Landis-Koch. Any claim that needs
+kappa to be above some threshold is not supported by this study; claims that need it to be above
+zero are.
+
+**Per-system kappa is not to be read as a measurement.** The bootstrap makes the point better than
+prose: [0.339, 0.745] for agent, [0.137, 0.751] for nn, [-0.182, 0.623] for canned. The canned slice
+also has almost no score variance on either side (human scores are 2s and 3s), which deflates kappa
+arithmetically -- 0.155 there says "this slice is too small and too flat to measure", not "the judge
+is random on canned replies". The `overall` row is the number worth quoting.
 
 **Self-consistency** (`results/judge_consistency.json`, Task 14): the same judge re-scoring the same
-40 agent replies at temperature 0.0 and 0.7 agrees with *itself* at kappa 0.704, Spearman 0.694,
-exact 0.55, within-one 0.90. That is the judge's own ceiling. Agreement with a human (0.561) sitting
-below agreement with itself (0.704) is the expected ordering; if human agreement had come out
-*higher* than self-agreement, something would be wrong with the study.
+replies at temperature 0.0 and 0.7 agrees with *itself* at kappa 0.704, Spearman 0.694, exact 0.55,
+within-one 0.90. Two qualifications on using that as "the judge's own ceiling". It was measured on
+**40 agent replies only** (the first 40 golden rows), so it is a ceiling for the agent slice, not for
+nn or canned. And the like-for-like comparison is therefore not the overall 0.561 but the
+**agent-slice kappa 0.571 [0.339, 0.745]** against self-consistency 0.704: the judge agrees with a
+human on agent replies slightly less well than it agrees with itself, which is the expected ordering
+-- if human agreement had come out *higher* than self-agreement, something would be wrong with the
+study. The two intervals overlap heavily, so the gap between 0.571 and 0.704 is itself not
+established.
 
 **System ranking**, the thing the judge is actually used for:
 
@@ -145,14 +161,17 @@ does not flatter the agent's headline result.
 
 ## Verdict
 
-**Trustworthy for ranking systems: yes, with one boundary.** kappa 0.561 and Spearman 0.591 on n=60
-are moderate-to-substantial agreement, the judge's mean (2.85) is within 0.03 of the human's (2.88)
-so there is no global leniency or severity offset, and both scorers put the agent on top by a
-similar margin. That is enough to support the claim the evaluation actually makes -- the LLM agent
-beats the retrieval and canned baselines on reply quality. **It is not enough to rank the two
-baselines against each other**: human and judge order nn and canned differently, the gaps are 0.10
-and 0.35 points, and n is 20 and 10. Any claim of the form "nn beats canned" is unsupported by this
-study.
+**Trustworthy for ranking systems: yes, with one boundary.** kappa 0.561 [0.350, 0.711] and Spearman
+0.591 [0.372, 0.760] on n=60 are **moderate** agreement on Landis-Koch (substantial starts at 0.61,
+which is inside the interval but above the point estimate), the judge's mean (2.85) is within 0.03
+of the human's (2.88) so there is no global leniency or severity offset, and both scorers put the
+agent on top by a similar margin. That is enough to support the claim the evaluation actually makes
+-- the LLM agent beats the retrieval and canned baselines on reply quality. **It is not enough to
+rank the two baselines against each other**, for two independent reasons. First, human and judge
+order nn and canned differently, the gaps are 0.10 and 0.35 points, and n is 20 and 10. Second, the
+canned slice is drawn from golden ids 0-39, which are not representative of the golden set (see
+Limitations), so its 2.30 describes canned-on-those-40-rows, not canned overall. Any claim of the
+form "nn beats canned" is unsupported by this study.
 
 **Trustworthy for scoring an individual reply: no.** Exact agreement is 0.38, so on nearly two rows
 in three the judge's number is not the number a careful rubric-reader would give, and 13 of 60 rows
@@ -172,9 +191,22 @@ the judge as an automatic gate on a production reply.
   inflates agreement: where both are wrong in the same direction, this study records agreement and
   calls it evidence. A human rater who has worked a support queue would likely disagree with both,
   most plausibly on the "ask them to DM" replies that both scorers treat as acceptable.
-- **n = 60**, and 30/20/10 within it. The overall figure is usable; every per-system figure is
-  indicative at best, and the canned kappa is not interpretable at all.
+- **n = 60**, and 30/20/10 within it. The overall figure is usable (kappa 0.561 [0.350, 0.711]);
+  every per-system figure is indicative at best, and the canned kappa [-0.182, 0.623] is not
+  interpretable at all.
+- **The canned slice is not a random sample of the golden set.** It is drawn from golden ids 0-39,
+  the only rows the judge scored for canned, and those 40 rows differ from the other 120: content
+  availability is 35% of them against 15% of ids 40+, `playback_issue` and `how_to_question` are
+  absent entirely, and the should-escalate rate is 0.40 against 0.517. Since `canned_reply` is a
+  single constant string, its score is driven entirely by which customer messages it is answering
+  -- and content-availability questions are exactly the messages a "please DM us" reply serves
+  worst. The canned mean of 2.30 therefore describes **canned-on-golden-0-39**, and most likely
+  understates canned on the full golden set. This is inherited from the judge run's budget decision
+  (canned judged on 40 rows only), not from this study's sampling; the agent and nn slices are drawn
+  from all 160 rows and are unaffected.
 - **Only `overall` was compared.** `groundedness`, `correctness`, `tone` and `actionability` were
   never human-labelled, so nothing here licenses citing a sub-score (see rubric section 3).
 - **Single pass.** The scorer labelled each row once, with no re-scoring after a gap, so there is no
-  measure of the *human's* self-consistency to set against the judge's 0.704.
+  measure of the *human's* self-consistency to set against the judge's 0.704 -- which itself was
+  measured on 40 **agent** replies only, and so compares like-for-like against the agent-slice kappa
+  of 0.571, not against the overall 0.561.
