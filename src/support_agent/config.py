@@ -18,7 +18,7 @@ CACHE_FILE = DATA_DIR / "cache" / "llm_cache.jsonl"
 RESULTS_DIR = ROOT / "results"
 
 # Chosen in Task 2 (brand survey); the decision log records why.
-BRAND = os.getenv("BRAND", "SpotifyCares")
+BRAND = os.getenv("BRAND", "AmazonHelp")
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 AGENT_MODEL = os.getenv("AGENT_MODEL", "openai/gpt-oss-120b")
