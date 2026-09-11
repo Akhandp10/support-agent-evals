@@ -8,6 +8,11 @@ from sklearn.metrics import cohen_kappa_score
 
 
 def weighted_kappa(a: list[int], b: list[int]) -> float:
+    # Kappa is undefined when a vector has no variance (sklearn returns NaN and warns); 0.0
+    # ("no agreement beyond chance") is the conservative reading, so short-circuit instead of
+    # calling sklearn.
+    if len(set(a)) <= 1 or len(set(b)) <= 1:
+        return 0.0
     return float(cohen_kappa_score(a, b, weights="quadratic"))
 
 

@@ -19,7 +19,9 @@ Return JSON: {"groundedness": int, "correctness": int, "tone": int, "actionabili
 
 Every score is an integer 1-5. `ReplyJudge.score()` clamps whatever the model returns into that
 range (`_clamp`) so a malformed or out-of-range value (a stray `9`, a `0`, a non-numeric field)
-degrades to the nearest valid score instead of corrupting the aggregate statistics.
+degrades to the nearest valid score instead of corrupting the aggregate statistics. Parse
+failures are flagged by `parse_ok=False` and must be reported alongside aggregate scores, since a
+clamped `1` is otherwise indistinguishable from a genuine worst-quality reply.
 
 ## 2. Blinding rules
 

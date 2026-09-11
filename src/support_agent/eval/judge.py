@@ -28,6 +28,7 @@ class JudgeScore:
     actionability: int
     overall: int
     rationale: str
+    parse_ok: bool = True
 
     def to_dict(self) -> dict:
         return self.__dict__.copy()
@@ -48,6 +49,20 @@ def _clamp(v) -> int:
         return 1
 
 
+def _is_number(v) -> bool:
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, (int, float)):
+        return True
+    if isinstance(v, str):
+        try:
+            float(v)
+            return True
+        except ValueError:
+            return False
+    return False
+
+
 class ReplyJudge:
     def __init__(self, llm: LLMClient, model: str = config.JUDGE_MODEL):
         self.llm, self.model = llm, model
@@ -56,5 +71,8 @@ class ReplyJudge:
               temperature: float = 0.0) -> JudgeScore:
         raw = parse_llm_json(self.llm.chat(self.model, build_judge_messages(message, reference_reply, evidence_replies, candidate_reply),
                                            temperature=temperature, max_tokens=200, tag="judge"))
+        score_fields = ("groundedness", "correctness", "tone", "actionability", "overall")
+        parse_ok = bool(raw) and all(_is_number(raw.get(f)) for f in score_fields)
         return JudgeScore(_clamp(raw.get("groundedness")), _clamp(raw.get("correctness")), _clamp(raw.get("tone")),
-                          _clamp(raw.get("actionability")), _clamp(raw.get("overall")), str(raw.get("rationale", ""))[:300])
+                          _clamp(raw.get("actionability")), _clamp(raw.get("overall")), str(raw.get("rationale", ""))[:300],
+                          parse_ok=parse_ok)
