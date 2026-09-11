@@ -52,3 +52,32 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
 | Ask_Spectrum    |          25860 |            25617 |                  147 |                  0.46  |                  0.734 |                   0.092 |                        0.006 |
 | XboxSupport     |          24557 |            23235 |                  115 |                  0.209 |                  0.559 |                   0.243 |                        0.004 |
 | sprintcare      |          22381 |            22209 |                  117 |                  0.471 |                  0.571 |                   0.062 |                        0.014 |
+
+## 2. Pairs, not threads
+- **What:** The corpus builder (`src/support_agent/data/build_pairs.py`) reconstructs
+  (customer message, brand reply) pairs, not full multi-turn threads.
+- **Why:** The agent's job is to answer one incoming message; the brand's *first* reply to
+  that message is the closest thing available to a ground-truth resolution, so each customer
+  tweet is matched to only the first brand reply addressed to it (`in_response_to_tweet_id`
+  linkage, deduplicated by customer tweet id). `turn_index` still records how deep into a
+  thread the customer message sits (walked via the `in_response_to_tweet_id` parent chain),
+  so multi-turn context is preserved as metadata without being required as agent input.
+- **What it cost:** Real-data run on SpotifyCares (`.venv/bin/python -m
+  support_agent.data.build_pairs`, ~25s): **40,193 pairs** built from the raw 2.8M-row
+  `twcs.csv` (after stripping other-brand replies and URL/mention-only customer messages
+  under `MIN_CHARS=10`) -> **corpus 8,000** (capped by `CORPUS_MAX_PAIRS`, sampled with
+  `SEED=42`) and **holdout 23,444**, of which **15,580 are first-turn** (`turn_index == 0`).
+
+## 3. Time split by day, 75/25
+- **What:** `time_split()` splits pairs by calendar day (floor to `D`) rather than randomly:
+  the earliest ~75% of days become the corpus, the remaining ~25% become the holdout, at
+  `frac=0.75`.
+- **Why:** A random split could put two replies from the same thread — or near-duplicate
+  boilerplate from the same day — on both sides, letting a retrieval-based agent "solve" a
+  holdout example by finding its own near-twin in the corpus. Splitting on calendar day makes
+  the holdout strictly later in time than the corpus (`corpus.created_at.max() <
+  holdout.created_at.min()`), so no holdout example's own thread, or same-day sibling, can
+  ever appear in the retrieval corpus.
+- **What it cost:** corpus.csv is 1.9 MB (8,000 rows, capped from a larger pre-cap corpus by
+  `CORPUS_MAX_PAIRS=8000` to stay well under the 10 MB budget); holdout.csv is 5.9 MB (23,444
+  rows), comfortably under 10 MB, so no additional holdout capping was needed.
