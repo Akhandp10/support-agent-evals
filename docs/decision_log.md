@@ -346,3 +346,51 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   Qwen through a stubbed `openai.OpenAI`, which covers the branch but not the provider's response
   to it. (c) The prefix test is a string match, so a future Groq id that reasons the same way under
   a different name would not be covered.
+
+## 9. Judge agreement study design
+
+**Decision.** Validate the LLM judge against hand-applied rubric labels on **60 replies** --
+30 agent, 20 nn, 10 canned -- scored **blind** (no judge score, rationale or sub-score visible, and
+the `system` column masked while scoring), then report quadratic-weighted kappa, Spearman, exact and
+within-one agreement overall and per system, alongside the judge's temperature self-consistency.
+Results: `docs/judge_agreement.md`, `results/judge_agreement.json`.
+
+- **Why 60.** The study exists to answer one question -- can the judge's `overall` be used as a
+  cheap proxy for the golden evaluation -- and the answer is an aggregate agreement statistic, not a
+  per-row verdict. Sixty rows is where hand-scoring stops being cheap (each row means reading a
+  customer message, a reference reply and a candidate, and writing a defensible note; 60 is a couple
+  of hours of careful work) and is still enough that the headline kappa is not noise. Scoring all
+  160 golden rows x 3 systems would have been 480 labels for a number that would not change the
+  verdict.
+- **Why 30/20/10 rather than 20/20/20.** The agent is the system under test: its slice carries the
+  claim the report actually makes, so it gets the tightest error bar. nn is the baseline the agent
+  must beat, and it is the slice where the judge's evidence-anchoring bias should show up most
+  (an nn reply often *is* the retrieved evidence), so it gets the second-largest share. `canned` is a
+  single constant string -- one candidate text, 160 identical replies -- so extra rows there buy
+  almost nothing: they vary only in which customer message the same sentence is answering. Ten is
+  enough to confirm both scorers punish it, which is all the control is for. The cost of this
+  choice is that per-system kappa on 10 rows is uninterpretable, and the document says so rather
+  than quoting it as a finding.
+- **Why blind, and what blinding cost.** An unblinded scorer anchors on the judge's number, which
+  would turn the study into a measure of the scorer's deference rather than of the judge. The
+  sampler therefore writes a sheet with no judge output in it at all, and the judge file was not
+  opened until every label was on disk. One hole had to be patched honestly: the judge run covers
+  canned on `golden_id` 0-39 only (budget), so 8 canned rows in the first draw had no counterpart
+  and were redrawn *after* that was discovered -- those 8 were scored knowing they were canned. The
+  50 agent/nn rows were untouched by this. The sampler now reads the judge file's
+  `(golden_id, system)` key columns via `usecols` so the constraint is enforced up front without a
+  score ever reaching the sheet.
+- **What the numbers licence.** kappa 0.561 / Spearman 0.591 / within-one 0.78 on n=60, with judge and
+  human means 0.03 apart and both ranking the agent first, licences **"the judge can rank systems"**
+  -- specifically, that the agent beats the baselines. It does **not** licence ranking nn against
+  canned (the two scorers order them differently, on gaps of 0.10 and 0.35 points), and with exact
+  agreement at 0.38 and 13 of 60 rows differing by >= 2 points it does **not** licence citing a judge
+  score for an individual reply or using the judge as a production gate.
+- **What it does not settle.** The scorer was an AI assistant applying the written rubric, not a
+  second human, so there is no human-human baseline and no way to rule out correlated error between
+  scorer and judge -- both are LLMs and can be wrong in the same direction, which this study would
+  record as agreement. The largest disagreements are systematic rather than random: rationales that
+  say the candidate "invents" something average -1.06 against the human, rationales praising an exact
+  match to the evidence average +1.50, i.e. the judge rewards fidelity to retrieved text over whether
+  the customer is helped. That bias runs *against* the agent and *for* the retrieval baseline, so the
+  agent's margin is, if anything, understated.
