@@ -34,3 +34,18 @@ def test_key_depends_on_params():
     m = [{"role": "user", "content": "x"}]
     assert cache_key("a", m, 0.0, True, 10) != cache_key("a", m, 0.7, True, 10)
     assert cache_key("a", m, 0.0, True, 10) != cache_key("b", m, 0.0, True, 10)
+    assert cache_key("a", m, 0, True, 10) == cache_key("a", m, 0.0, True, 10)
+
+
+def test_corrupt_cache_line_is_skipped(tmp_path):
+    cache_path = tmp_path / "c.jsonl"
+    msgs = [{"role": "user", "content": "hi"}]
+    good_key = cache_key("m", msgs, 0.0, True, 400)
+    with cache_path.open("w") as f:
+        f.write(json.dumps({"key": good_key, "model": "m", "tag": "", "response": "ok"}) + "\n")
+        f.write('{"key": "deadbeef", "model": "m", "tag": "", "resp\n')  # truncated line
+
+    c = LLMClient(cache_path, offline=True, transport=None)
+    assert c.chat("m", msgs) == "ok"
+    with pytest.raises(CacheMissError):
+        c.chat("m", [{"role": "user", "content": "unknown"}])

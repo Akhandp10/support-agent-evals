@@ -1,7 +1,8 @@
 """The only place that talks to an LLM.
 
 Three jobs: (1) a persistent JSONL cache keyed by (model, messages, params) so graders can
-reproduce results offline; (2) a token-bucket rate limiter for the Groq free tier;
+reproduce results offline; (2) a fixed minimum-interval spacer between calls for the Groq
+free tier (not a token bucket -- it just enforces a floor on the gap since the last call);
 (3) clean handling of daily caps so runs can resume tomorrow instead of crashing."""
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ class DailyLimitError(RuntimeError):
 
 
 def cache_key(model: str, messages: list[dict], temperature: float, json_mode: bool, max_tokens: int) -> str:
-    payload = json.dumps({"model": model, "messages": messages, "temperature": temperature,
+    payload = json.dumps({"model": model, "messages": messages, "temperature": float(temperature),
                           "json_mode": json_mode, "max_tokens": max_tokens}, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(payload.encode()).hexdigest()
 
@@ -37,7 +38,7 @@ def cache_key(model: str, messages: list[dict], temperature: float, json_mode: b
 def _groq_transport(api_key: str, base_url: str) -> Transport:
     from openai import OpenAI, RateLimitError  # imported lazily so tests never need it
 
-    client = OpenAI(api_key=api_key, base_url=base_url)
+    client = OpenAI(api_key=api_key, base_url=base_url, max_retries=0, timeout=60)
 
     def call(model, messages, temperature, json_mode, max_tokens):
         kwargs = dict(model=model, messages=messages, temperature=temperature, max_tokens=max_tokens)
@@ -51,8 +52,17 @@ def _groq_transport(api_key: str, base_url: str) -> Transport:
                 text = str(e)
                 if re.search(r"per day|TPD|RPD|daily", text, re.I):
                     raise DailyLimitError(text) from e
-                m = re.search(r"try again in ([\d.]+)(ms|s)", text)
-                wait = (float(m.group(1)) / (1000 if m.group(2) == "ms" else 1)) if m else 2.0 * (2 ** attempt)
+                resp_obj = getattr(e, "response", None)
+                retry_after = resp_obj.headers.get("retry-after") if resp_obj is not None else None
+                wait = None
+                if retry_after is not None:
+                    try:
+                        wait = float(retry_after)
+                    except ValueError:
+                        wait = None
+                if wait is None:
+                    m = re.search(r"try again in ([\d.]+)(ms|s)", text)
+                    wait = (float(m.group(1)) / (1000 if m.group(2) == "ms" else 1)) if m else 2.0 * (2 ** attempt)
                 print(f"  429: sleeping {wait:.1f}s", file=sys.stderr)
                 time.sleep(min(wait + 0.5, 90))
         raise RuntimeError("rate-limited 6 times in a row")
@@ -80,12 +90,20 @@ class LLMClient:
         self.stats = {"hits": 0, "misses": 0}
 
     def _load(self) -> None:
-        if self.cache_path.exists():
-            with self.cache_path.open() as f:
-                for line in f:
-                    if line.strip():
-                        rec = json.loads(line)
-                        self._cache[rec["key"]] = rec["response"]
+        if not self.cache_path.exists():
+            return
+        skipped = 0
+        with self.cache_path.open() as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                try:
+                    rec = json.loads(line)
+                    self._cache[rec["key"]] = rec["response"]
+                except (ValueError, KeyError):
+                    skipped += 1
+        if skipped:
+            print(f"warning: skipped {skipped} unreadable cache line(s) in {self.cache_path}", file=sys.stderr)
 
     def _append(self, key: str, model: str, tag: str, response: str) -> None:
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)

@@ -136,17 +136,24 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
 - **What:** `src/support_agent/llm.py` is the only module allowed to call an LLM. `LLMClient`
   wraps every call in a persistent JSONL cache (`data/cache/llm_cache.jsonl`) keyed by
   `cache_key(model, messages, temperature, json_mode, max_tokens)` (a SHA-256 of the sorted
-  JSON payload, so any parameter change is a cache miss, never a stale hit), a token-bucket
-  rate limiter (`rpm`, default 25, matched to the Groq free tier), and a `transport` seam so
-  tests never touch the network — `tests/test_llm.py` passes a `fake_transport` and asserts
-  cache hit/miss counts, cross-instance cache reuse from disk, and that `offline=True` raises
-  `CacheMissError` instead of calling out. The real transport (`_groq_transport`, lazy-imports
-  `openai.OpenAI`/`RateLimitError` so the test suite has no hard dependency on the SDK) retries
-  429s with exponential backoff parsed from Groq's `try again in Ns` message, and re-raises a
-  distinct `DailyLimitError` when the 429 text mentions a per-day/TPD/RPD cap, so a script that
-  hits the daily ceiling stops cleanly and can resume tomorrow from the cache instead of
-  crashing mid-run. `config.offline()` (`LLM_OFFLINE=1`) makes the whole pipeline replay from
-  the committed cache with zero network calls — the grader's reproduction path.
+  JSON payload, so any parameter change is a cache miss, never a stale hit — `temperature` is
+  normalised via `float(...)` first so `0` and `0.0` share a key), a fixed minimum-interval
+  spacer (not a token bucket: it just enforces a floor of `60/rpm` seconds, default `rpm=25`
+  matched to the Groq free tier, since the previous call before allowing the next), and a
+  `transport` seam so tests never touch the network — `tests/test_llm.py` passes a
+  `fake_transport` and asserts cache hit/miss counts, cross-instance cache reuse from disk,
+  that `offline=True` raises `CacheMissError` instead of calling out, and that a truncated
+  cache line on disk is skipped (with a count in one stderr warning) rather than crashing
+  `LLMClient()` at construction. The real transport (`_groq_transport`, lazy-imports
+  `openai.OpenAI`/`RateLimitError` so the test suite has no hard dependency on the SDK, and
+  constructs the client with `max_retries=0` so the SDK never layers its own retries under
+  ours) retries 429s with backoff — preferring the `Retry-After` response header when the SDK
+  exposes one, else falling back to the value parsed from Groq's `try again in Ns` message
+  text — and re-raises a distinct `DailyLimitError` when the 429 text mentions a
+  per-day/TPD/RPD cap, so a script that hits the daily ceiling stops cleanly and can resume
+  tomorrow from the cache instead of crashing mid-run. `config.offline()` (`LLM_OFFLINE=1`)
+  makes the whole pipeline replay from the committed cache with zero network calls — the
+  grader's reproduction path.
 - **Why:** the assignment must be reproducible by a grader who may not have (or want to spend)
   a Groq key, and the free tier's per-minute and per-day limits make a naive retry-on-fail
   loop both slow and liable to blow the daily cap mid-development. Persisting every response
