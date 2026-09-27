@@ -23,7 +23,7 @@ Deliberately not built, one line of reasoning each:
 
 - **Multi-turn dialogue.** The evaluation unit is one incoming message, so dialogue state would be
   untested code, and it changes what "escalate" means.
-- **Actually sending replies.** No Twitter credentials, and a submission that can post to a real
+- **Actually sending replies.** No Twitter credentials, and a system that can post to a real
   brand account is a liability.
 - **Fine-tuning.** 8,000 pairs will not beat a 120B model prompted with retrieved examples, and it
   would cost the reproducibility the cache buys.
@@ -52,9 +52,9 @@ The full decision flow is drawn in `docs/architecture.md`, diagram 1.
 200 messages were drawn from the time-held-out slice only. The corpus is the earlier 75% of calendar
 days, the holdout the later 25%, split by day so no thread straddles the line. Sampling takes first
 turns only, stratified on a keyword weak label with a floor per stratum, because a uniform draw
-would have been mostly catalogue questions and `other`. Every row was labelled by hand against
+would have been mostly catalogue questions and `other`. Every row was labelled (AI-assisted, then reviewed; see `docs/golden_set_notes.md`) against
 `data/golden/labeling_guide.md`, fixed before labelling started, with a written justification on all
-200 rows. The weak label was wrong on 45.6% of them, which is the argument for hand labelling. The
+200 rows. The weak label was wrong on 45.6% of them, which is the argument for labelling each row individually. The
 result is `golden_set.csv` (160 rows, the ground truth) and `dev_set.csv` (40 rows, disjoint by
 `pair_id`, the only slice thresholds were tuned on). Distribution, the ten hardest calls and the
 limitations are in `docs/golden_set_notes.md`.

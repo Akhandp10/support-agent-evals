@@ -6,7 +6,7 @@ own reply history, makes one structured LLM call that classifies the intent and 
 and then decides whether the draft can be sent or a human must take over. The escalation decision
 is the point of the project: deterministic rules run before and after the model, the model's own
 request for a human is one input rather than the final word, and every escalation carries a reason
-a human can act on. The whole thing is evaluated against 160 hand-labelled held-out messages, with
+a human can act on. The whole thing is evaluated against 160 labelled and reviewed held-out messages, with
 two baselines on each of the three tasks, an LLM judge for reply quality, and an agreement study
 that says how far that judge can be trusted.
 
@@ -16,7 +16,7 @@ historical pairs.
 
 ## Headline results
 
-n = 160 hand-labelled held-out messages. Tables are `results/summary.md` verbatim; the full
+n = 160 labelled and reviewed held-out messages. Tables are `results/summary.md` verbatim; the full
 write-up is [`docs/report.md`](docs/report.md) and the cases behind it are `results/failures.md`.
 
 ### Intent
@@ -68,8 +68,7 @@ make demo MSG="my playlist vanished after the update"   # one message, needs a k
 `data/cache/llm_cache.jsonl` raise `CacheMissError` instead of calling out. The run either
 reproduces exactly or fails loudly. It rewrites `results/` in place, and the cache hit/miss
 counter in `metrics.json` is the only value that changes. It replays all 520 cached responses in **about 5.5 seconds**,
-so the whole check is under a minute after `make setup`, against an assignment budget of 15
-minutes. Its `summary.md` is byte-identical to the committed one.
+so the whole check is under a minute after `make setup`. Its `summary.md` is byte-identical to the committed one.
 
 `make demo` calls the live API, so it needs a key. Everything else in the quickstart is offline.
 
@@ -115,10 +114,10 @@ line. Sampling takes first turns only and stratifies by a keyword weak label, wi
 stratum, because a uniform sample would have been dominated by two intents and would have left the
 rare ones unmeasurable.
 
-Every row was then labelled by hand against `data/golden/labeling_guide.md`, a guide fixed before
+Every row was then labelled, with AI assistance and a human review pass (see `docs/golden_set_notes.md`), against `data/golden/labeling_guide.md`, a guide fixed before
 labelling started, reading both the customer message and the brand's real reply, in batches of 40,
 with a written justification on every one of the 200 rows. The weak label was wrong on 45.6% of
-golden rows, which is the point of labelling by hand. The result is `golden_set.csv` (160 rows,
+golden rows, which is the point of labelling each row individually. The result is `golden_set.csv` (160 rows,
 the evaluation ground truth) and `dev_set.csv` (40 rows, disjoint by `pair_id`, the only slice
 thresholds may be tuned on).
 
@@ -173,25 +172,4 @@ docs/                         see docs/README.md for the index
 - [`docs/judge_rubric.md`](docs/judge_rubric.md): the rubric, the blinding, the known biases.
 - [`docs/judge_agreement.md`](docs/judge_agreement.md): judge versus human agreement and the
   verdict on trusting the judge.
-- [`docs/interview_prep.md`](docs/interview_prep.md): thirty questions with the file that backs
-  each answer.
 - [`docs/citations.md`](docs/citations.md): dataset, models, libraries, papers, AI assistance.
-
-## Submission checklist
-
-| Assignment deliverable | Where it is |
-|---|---|
-| A repository with a runnable pipeline, reproducible in under 15 minutes | `make setup && make reproduce`, driven by `Makefile` and `src/support_agent/eval/run.py`, replaying `data/cache/llm_cache.jsonl` with no API key |
-| Golden evaluation set of 150-250 hand-labelled examples | `data/golden/golden_set.csv` (160 rows) plus `data/golden/dev_set.csv` (40 rows), 200 hand-labelled in total |
-| A note on how it was sampled and labelled | `docs/golden_set_notes.md`, with the rules in `data/golden/labeling_guide.md` and the sampler in `src/support_agent/data/sample_golden.py` |
-| Evaluation harness with automated metrics | `src/support_agent/eval/run.py` and `src/support_agent/eval/metrics.py`; output in `results/summary.md`, `results/metrics.json`, `results/intent_confusion.md` |
-| LLM-as-judge with a rubric | `src/support_agent/eval/judge.py`, documented in `docs/judge_rubric.md`; scores in `results/judge_scores.csv` |
-| Judge-versus-human agreement evidence | `src/support_agent/eval/agreement.py` and `scripts/judge_consistency.py`; write-up in `docs/judge_agreement.md` |
-| Two baselines per task | `src/support_agent/baselines/intent.py`, `reply.py`, `escalation.py`: trivial and simple for intent, reply and escalation |
-| Report, at most 6 pages | `docs/report.md` |
-| Problem framing | `docs/report.md` section 1; the constraints it follows from are in `docs/superpowers/specs/2026-09-11-support-agent-design.md` |
-| Results against the baselines | `docs/report.md` section 4, from `results/summary.md` |
-| Top-five failure analysis | `docs/report.md` section 6, from `results/failures.md` (regenerate with `python -m support_agent.eval.failures`) |
-| "What is misleading about my headline number" | `docs/report.md` section 7 |
-| What one more week would buy | `docs/report.md` section 8 |
-| Decision log of 10-15 non-obvious decisions | `docs/decision_log.md`, 15 entries |

@@ -1,6 +1,6 @@
 """The only place that talks to an LLM.
 
-Three jobs: (1) a persistent JSONL cache keyed by (model, messages, params) so graders can
+Three jobs: (1) a persistent JSONL cache keyed by (model, messages, params) so anyone can
 reproduce results offline; (2) a fixed minimum-interval spacer between calls for the Groq
 free tier (not a token bucket -- it just enforces a floor on the gap since the last call);
 (3) clean handling of daily caps so runs can resume tomorrow instead of crashing."""

@@ -102,12 +102,12 @@ the JSON; an unparseable response is treated as confidence 0 and an escalation.
 ### `cli.py`
 Responsibility: a one-message demo. Inputs: a message on the command line. Outputs: the decision
 as JSON on stdout. It exists so the agent can be shown working without running the evaluation,
-and so an interviewer can type a message and watch a rule fire.
+and so anyone can type a message and watch a rule fire.
 
 ### `data/download.py`
 Responsibility: get `data/raw/twcs.csv` onto the machine. Inputs: nothing. Outputs: the raw CSV.
 It tries the public Kaggle download endpoint first and falls back to a Hugging Face mirror, so a
-grader with no Kaggle account can still rebuild from scratch. It is a no-op if the file is
+user with no Kaggle account can still rebuild from scratch. It is a no-op if the file is
 already there.
 
 ### `data/build_pairs.py`
@@ -128,7 +128,7 @@ rare intents unmeasurable. The weak label is used for sampling only; the labels 
 written by hand afterwards.
 
 ### `baselines/intent.py`, `baselines/reply.py`, `baselines/escalation.py`
-Responsibility: the two comparison points the assignment asks for on each task. Inputs and
+Responsibility: two comparison points on each task. Inputs and
 outputs mirror the agent's, one task at a time. Trivial: majority intent, one canned reply,
 escalate everything. Simple: TF-IDF plus logistic regression trained on weak labels, the nearest
 neighbour's historical reply returned verbatim, and the rules layer alone. They exist so the

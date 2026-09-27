@@ -9,7 +9,7 @@ reviewer is most likely to want changed. Paths are relative to the repository ro
 
 | File | What it is |
 |---|---|
-| `README.md` | Quickstart, results, repo layout, submission checklist. |
+| `README.md` | Quickstart, results, repo layout, document index. |
 | `Makefile` | The seven commands: `setup`, `data`, `golden`, `eval`, `reproduce`, `test`, `demo`. |
 | `pyproject.toml` | Package metadata and dependencies. `pandas`, `pyarrow`, `scikit-learn`, `openai`, `python-dotenv`, `pydantic`, `tabulate`, plus `pytest` as the dev extra. Sources live under `src/`. |
 | `.env.example` | Template for `.env`. Only `GROQ_API_KEY` is required, and only for live runs. |

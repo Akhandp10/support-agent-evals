@@ -92,8 +92,8 @@ retrieval." *Journal of Documentation* 28(1), 11-21.
 ## AI assistance
 
 The code, the tests and the documents in this repository were written with the help of an AI
-coding assistant, which the assignment permits. The design, the decisions recorded in
-`docs/decision_log.md`, and the review of every generated artefact are the candidate's own, and
+coding assistant. The design, the decisions recorded in
+`docs/decision_log.md`, and the review of every generated artefact are my own, and
 every non-obvious choice is documented with its reasoning and its cost so that it can be
 questioned.
 

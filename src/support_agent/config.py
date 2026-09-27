@@ -48,5 +48,5 @@ def brand_dir() -> Path:
 
 
 def offline() -> bool:
-    """True when LLM calls must be served from cache only (grader reproduction path)."""
+    """True when LLM calls must be served from cache only (offline reproduction path)."""
     return os.getenv("LLM_OFFLINE", "0") == "1"

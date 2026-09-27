@@ -14,7 +14,7 @@ Reproduce with:
 ## Who the scorer was
 
 **The 60 labels in `data/golden/human_judge_labels.csv` were produced by an AI assistant (Claude,
-in a Claude Code session) applying `docs/judge_rubric.md` row by row, for review by the candidate.**
+in a Claude Code session) applying `docs/judge_rubric.md` row by row, and then reviewed by me.**
 They are not the labels of a second independent human, and the limitations section below says what
 that costs. Every label carries a one-line justification in the `note` column, so a reviewer can
 disagree with any individual score and see exactly what it was based on.

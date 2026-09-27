@@ -154,12 +154,12 @@ Non-obvious decisions, in the order they were made. Each entry: what, why, what 
   per-day/TPD/RPD cap, so a script that hits the daily ceiling stops cleanly and can resume
   tomorrow from the cache instead of crashing mid-run. `config.offline()` (`LLM_OFFLINE=1`)
   makes the whole pipeline replay from the committed cache with zero network calls — the
-  grader's reproduction path.
-- **Why:** the assignment must be reproducible by a grader who may not have (or want to spend)
+  offline reproduction path.
+- **Why:** results must be reproducible by anyone who may not have (or want to spend)
   a Groq key, and the free tier's per-minute and per-day limits make a naive retry-on-fail
   loop both slow and liable to blow the daily cap mid-development. Persisting every response
   keyed by its exact inputs means re-running the pipeline (or a flaky rerun after a crash)
-  costs zero additional API calls, and cache entries are already the JSON graders can open.
+  costs zero additional API calls, and cache entries are already the JSON a reviewer can open.
 - **Model choice — verified 2026-09-11:** the live Groq `/models` list on that date returned 14
   ids: `allam-2-7b`, `canopylabs/orpheus-arabic-saudi`, `canopylabs/orpheus-v1-english`,
   `groq/compound`, `groq/compound-mini`, `meta-llama/llama-prompt-guard-2-22m`,
@@ -431,7 +431,7 @@ Results: `docs/judge_agreement.md`, `results/judge_agreement.json`.
 - **What:** `retrieve.py` is scikit-learn `TfidfVectorizer` plus cosine similarity over the 8,000
   corpus pairs, top k = 3. No embedding model, no vector store.
 - **Why:** Groq serves no embedding endpoint, so embeddings would mean either a second provider (a
-  second key for a grader to obtain) or a local sentence-transformer, which drags in torch and turns
+  second key for anyone reproducing it to obtain) or a local sentence-transformer, which drags in torch and turns
   `make setup` from a 30-second pip install into a multi-gigabyte download. The reproduction budget
   is 15 minutes on a laptop with no key. TF-IDF fits in about a second and the whole index is a
   pickle-free rebuild from a committed CSV.
@@ -512,7 +512,7 @@ Results: `docs/judge_agreement.md`, `results/judge_agreement.json`.
   40 agent replies at 0.7 specifically to measure how much the judge moves. All 602 responses are
   committed to `data/cache/llm_cache.jsonl`, keyed by a SHA-256 of the exact inputs.
 - **Why:** The cache is the reproduction story. `make reproduce` sets `LLM_OFFLINE=1`, which turns
-  any prompt not already on disk into a `CacheMissError` rather than a network call, so a grader
+  any prompt not already on disk into a `CacheMissError` rather than a network call, so anyone
   with no API key gets either the exact published numbers or a loud failure. That only means
   something if the model was asked to be deterministic in the first place; a cache of sampled
   responses is a record of one lucky draw dressed up as a result. Temperature 0 also removes one
